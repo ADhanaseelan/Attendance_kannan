@@ -53,23 +53,23 @@ try {
     fullPage: false,
   });
   assert(
-    (await page.locator(".metric").first().innerText()).includes("328"),
+    (await page.locator(".attendance-card").first().innerText()).includes("328"),
     "328 workforce",
   );
   await page.getByLabel("Select company").selectOption("1");
   assert(
-    (await page.locator(".metric").first().innerText()).includes("48"),
+    (await page.locator(".attendance-card").first().innerText()).includes("48"),
     "Company scope",
   );
   await page.getByLabel("Select company").selectOption("-1");
-  await page.getByRole("button", { name: /Late arrivals/ }).click();
+  await page.getByRole("button", { name: /^Not in/ }).click();
   assert(
-    (await page.getByLabel("Filter status").inputValue()) === "Late",
+    (await page.getByLabel("Filter status").inputValue()) === "Absent",
     "Metric navigation status",
   );
-  assert((await page.locator(".data-table .status").count()) > 0);
-  for (const s of await page.locator(".data-table .status").allTextContents())
-    assert(s.trim() === "Late");
+  assert((await page.locator(".data-table .register-status").count()) > 0);
+  for (const s of await page.locator(".data-table .register-status").allTextContents())
+    assert(s.trim() === "Not in");
   await page.getByLabel("Filter status").selectOption("All");
   await page
     .getByRole("button", { name: "Monthly muster", exact: true })
@@ -82,8 +82,18 @@ try {
   await page.locator(".employee-link").first().click();
   await page.getByRole("dialog", { name: "Employee details" }).waitFor();
   await page.getByRole("button", { name: "Close employee details" }).click();
+  await page.getByRole("button",{name:"Add correction",exact:true}).click();
+  await page.getByRole("dialog",{name:"Attendance correction"}).waitFor();
+  await page.getByLabel("Attendance status",{exact:true}).selectOption("Absent");
+  await page.getByPlaceholder("e.g. Biometric punch missing").fill("Test demo correction");
+  await page.getByRole("button",{name:"Save correction",exact:true}).click();
+  assert(await page.getByText("Demo attendance correction saved",{exact:true}).count()===1);
+  await page.reload();
+  await page.locator(".employee-link").first().click();
+  assert(await page.getByText("Test demo correction",{exact:true}).count()===1);
+  await page.getByRole("button",{name:"Close employee details"}).click();
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("button", { name: "Download", exact: true }).click();
   assert((await download).suggestedFilename().startsWith("attendance-"));
   await page.getByRole("button", { name: "Employees", exact: true }).click();
   await page.getByRole("button", { name: "Add employee", exact: true }).click();
@@ -112,7 +122,7 @@ try {
   assert((await page.getByText("Queued sample events").count()) === 1);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByLabel("Grace minutes").selectOption("15");
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("button", { name: "Dashboard", exact: true }).click();
   const pages = [
     "Overview",
     "Attendance",
@@ -126,7 +136,7 @@ try {
     "Settings",
   ];
   const issues = [];
-  for (const width of [1440, 1024, 768, 390, 320]) {
+  for (const width of [1920, 1440, 1280, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 960 });
     for (const tab of pages) {
       await page.goto("http://127.0.0.1:5173/#" + encodeURIComponent(tab));
@@ -159,7 +169,7 @@ try {
   assert(issues.length === 0, "No horizontal viewport overflow");
   assert(errors.length === 0, "No runtime errors");
   console.log(
-    "PASS: company scope, status metric filter, muster, detail drawer, CSV, employee persistence, leave approval, offline mode, settings, 50 layout checks",
+    "PASS: company scope, status metric filter, muster, detail drawer, CSV, employee persistence, leave approval, offline mode, settings, 70 layout checks, demo correction",
   );
 } finally {
   await browser.close();

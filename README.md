@@ -1,6 +1,6 @@
-# Kannan People — Workforce Management (UI v2)
+# Kannan People — Workforce Management (UI v3)
 
-A redesigned enterprise HRMS frontend for the Kannan group. The original reference images informed the attendance workflow and analytics layout; this is a visually distinct interface with its own dark navy / indigo design, Inter typography, responsive table/card layouts and subtle animations.
+A redesigned enterprise HRMS frontend for the Kannan group. The supplied sample informs the attendance-first workflow. This original Kannan interface uses a restrained white-and-blue corporate palette, Inter typography, compact status cards and responsive attendance tables/mobile cards.
 
 ## Start on Windows or macOS
 
@@ -33,8 +33,9 @@ Use a free port 5173. Screenshots from the suite are written to `test-results/` 
 
 - Ten separate navigable pages with browser history and direct hash links.
 - Six-company selector, date control, and 328 generated fictional staff profiles.
-- Computed daily headcount, status counts, weekly/15-day attendance chart, breakdown, department performance and sample biometric activity.
-- Daily attendance search, company/status/department filtering, pagination, export, employee detail drawer and monthly muster.
+- Daily attendance-first landing page with seven clickable status counts, 24-hour punch times, break duration, work hours, sub-status, potential overtime and employee logs. Charts and summaries are available separately in Reports.
+- Daily attendance search, company/status/department filtering, pagination, export, employee details and monthly muster.
+- Local demo admin attendance corrections with required reason; sample punches are preserved and the correction history persists on browser refresh.
 - Employee directory and creating local demo profiles; data remains in the browser when refreshed.
 - Shift creation/editing, leave approvals, sample payroll inputs, downloadable CSV reports, company overview, simulated eSSL device synchronization, and configurable grace period.
 - Global employee search (Ctrl/Cmd+K), responsive sidebar drawer, notifications and local demo reset.
@@ -46,6 +47,6 @@ Six group companies, 100–500 employees, eSSL LAN biometric only, offline atten
 
 ## Boundaries
 
-**UI-only prototype; all personnel names, staff counts and punch data are generated samples.** Company names beyond previously identified businesses are illustrative. The device status is simulated; there is no physical biometric integration, actual SMS OTP, cloud storage, multi-tenant backend authorization, audit trail or real payroll processing. Local data is not an authoritative attendance register. Department break settings and business rules are examples. Rules require HR sign-off before payroll or live deployment.
+**UI-only prototype; all personnel names, staff counts and punch data are generated samples.** Company names beyond previously identified businesses are illustrative. The device status is simulated; there is no physical biometric integration, actual SMS OTP, cloud storage, multi-tenant backend authorization, audit trail or real payroll processing. Local data is not an authoritative attendance register. Department break settings, Sunday week-offs and example holiday rules are illustrative; they are not confirmed company policies. Overtime is an illustrative candidate, not approved or payable overtime. Penalties are not calculated. Rules require HR sign-off before payroll or live deployment.
 
-V2 uses React/TypeScript, Tailwind CSS, Recharts, Lucide icons, local Inter fonts and Vite. The local demo is intentionally backend-free.
+V3 uses React/TypeScript, Tailwind CSS, Recharts, Lucide icons, local Inter fonts and Vite. The local demo is intentionally backend-free.

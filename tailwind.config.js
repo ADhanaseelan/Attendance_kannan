@@ -4,12 +4,12 @@ export default {
     extend: {
       fontFamily: { sans: ["Inter", "Arial", "sans-serif"] },
       colors: {
-        navy: "#141e32",
-        canvas: "#f4f6fa",
-        primary: "#4258d6",
-        ink: "#19243a",
+        navy: "#172536",
+        canvas: "#f5f6f8",
+        primary: "#2463d7",
+        ink: "#192639",
       },
-      boxShadow: { panel: "0 1px 2px #19243a08,0 5px 20px #19243a04" },
+      boxShadow: { panel: "0 1px 2px #19263908,0 5px 20px #19263904" },
       keyframes: {
         enter: {
           from: { opacity: 0, transform: "translateY(7px)" },

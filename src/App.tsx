@@ -84,6 +84,11 @@ import {
   type RecordRow,
   type Shift,
   type Status,
+  type Correction,
+  isWorking,
+  statusLabel,
+  time24,
+  shiftMinutes,
 } from "./data";
 
 const navGroups = [
@@ -115,7 +120,9 @@ const colors: Record<Status, string> = {
   Late: "#d99324",
   Absent: "#df6575",
   "On leave": "#8b75da",
-  "Half day": "#3786cf",
+  "Half day": "#d99128",
+  "Week off": "#8996a9",
+  Holiday: "#1593a6",
 };
 const avatarColors = [
   "#e8eafb",
@@ -445,6 +452,8 @@ export default function App() {
     [leaves, setLeaves] = useStored("kp-v2-leave", seedLeave),
     [grace, setGrace] = useStored("kp-v2-grace", 10),
     [offline, setOffline] = useStored("kp-v2-offline", false);
+  const [corrections,setCorrections] = useStored<Correction[]>("kp-v3-corrections", []);
+  const [correctionDraft,setCorrectionDraft] = useState<Correction | null>(null);
   const [company, setCompany] = useState(-1),
     [date, setDate] = useState(sampleDate),
     [query, setQuery] = useState(""),
@@ -521,22 +530,22 @@ export default function App() {
     [people, company],
   );
   const rows = useMemo(
-    () => scoped.map((e) => attendance(e, date, shifts, grace)),
-    [scoped, date, shifts, grace],
+    () => scoped.map((e) => attendance(e, date, shifts, grace, corrections)),
+    [scoped, date, shifts, grace, corrections],
   );
   const t = totals(rows),
     prev = totals(
-      scoped.map((e) => attendance(e, addDays(date, -1), shifts, grace)),
+      scoped.map((e) => attendance(e, addDays(date, -1), shifts, grace, corrections)),
     );
-  const present = t.onTime + t.late + t.half,
-    rate = t.total ? Math.round((present / t.total) * 1000) / 10 : 0;
+  const present = t.onTime + t.late,
+    rate = t.total - t.weekOff - t.holiday ? Math.round(((present + t.half) / (t.total - t.weekOff - t.holiday)) * 1000) / 10 : 0;
   const filtered = useMemo(
     () =>
       rows.filter(
         (r) =>
           (status === "All" ||
             (status === "Present"
-              ? ["On time", "Late", "Half day"].includes(r.status)
+              ? ["On time", "Late"].includes(r.status)
               : r.status === status)) &&
           (dept === "All" || r.department === dept) &&
           [r.id, r.name, r.role, r.department]
@@ -547,7 +556,7 @@ export default function App() {
     [rows, status, query, dept],
   );
   const selectedRow = selected
-    ? attendance(selected, date, shifts, grace)
+    ? attendance(selected, date, shifts, grace, corrections)
     : null;
   const pending = leaves.filter(
     (l) => l.status === "Pending" && (company === -1 || company === l.company),
@@ -567,10 +576,12 @@ export default function App() {
         "Shift",
         "Check in",
         "Check out",
+        "Break minutes",
         "Working minutes",
         "Late minutes",
         "OT candidate minutes",
         "Status",
+        "Correction reason",
       ],
       ...data.map((r) => [
         r.id,
@@ -580,19 +591,26 @@ export default function App() {
         r.shift,
         r.inTime,
         r.outTime,
+        r.breakMinutes,
         r.minutes,
         r.late,
         r.ot,
         r.status,
+        r.correction ?? "",
       ]),
     ]);
     notify("Attendance CSV exported");
+  };
+  const exportMuster=()=>{
+    const days=monthDays(date);
+    downloadCSV("monthly-muster-"+dateKey(date).slice(0,7)+".csv",[["Employee ID","Name",...days.map(dateKey)],...filtered.map(e=>[e.id,e.name,...days.map(d=>attendance(e,d,shifts,grace,corrections).status)])]);
+    notify("Monthly muster exported");
   };
   const trend = useMemo(
     () =>
       Array.from({ length: period === "Week" ? 7 : 15 }, (_, i) => {
         const day = addDays(date, i - (period === "Week" ? 6 : 14));
-        const x = totals(scoped.map((e) => attendance(e, day, shifts, grace)));
+        const x = totals(scoped.map((e) => attendance(e, day, shifts, grace, corrections)));
         return {
           day: day.toLocaleDateString("en-IN", {
             day: "numeric",
@@ -605,7 +623,7 @@ export default function App() {
           leave: x.leave,
         };
       }),
-    [date, scoped, period, shifts, grace],
+    [date, scoped, period, shifts, grace, corrections],
   );
   const composition = [
     { name: "On time", value: t.onTime, color: colors["On time"] },
@@ -613,6 +631,8 @@ export default function App() {
     { name: "Half day", value: t.half, color: colors["Half day"] },
     { name: "Absent", value: t.absent, color: colors.Absent },
     { name: "On leave", value: t.leave, color: colors["On leave"] },
+    { name: "Week off", value: t.weekOff, color: colors["Week off"] },
+    { name: "Holiday", value: t.holiday, color: colors.Holiday },
   ];
   const trendsLegend = (
     <div className="legend">
@@ -650,7 +670,7 @@ export default function App() {
     notify("Employee added to local demo workspace");
   };
   const pageDesc: Record<Page, string> = {
-    Overview: "Track attendance, team availability and workforce performance.",
+    Overview: "Daily attendance register",
     Attendance: "Manage daily biometric logs and monthly attendance registers.",
     Employees: "Manage employee profiles across your group companies.",
     "Shifts & roster":
@@ -690,187 +710,71 @@ export default function App() {
       </IconBtn>
     </div>
   );
-  function MetricGrid() {
-    return (
-      <div className="metrics-grid">
-        <Metric
-          label="Total workforce"
-          value={t.total}
-          delta={0}
-          icon={Users}
-          tone="indigo"
-          onClick={() => go("Employees")}
-        />
-        <Metric
-          label="Present today"
-          value={present}
-          delta={present - (prev.onTime + prev.late + prev.half)}
-          icon={CheckCircle2}
-          tone="green"
-          detail={rate + "%"}
-          onClick={() => showAttendance("Present")}
-        />
-        <Metric
-          label="Late arrivals"
-          value={t.late}
-          delta={t.late - prev.late}
-          icon={Clock3}
-          tone="amber"
-          onClick={() => showAttendance("Late")}
-        />
-        <Metric
-          label="Absent"
-          value={t.absent}
-          delta={t.absent - prev.absent}
-          icon={LogOut}
-          tone="rose"
-          onClick={() => showAttendance("Absent")}
-        />
-        <Metric
-          label="On leave"
-          value={t.leave}
-          delta={t.leave - prev.leave}
-          icon={CalendarCheck}
-          tone="purple"
-          onClick={() => showAttendance("On leave")}
-        />
+  const statusCards = [
+    {label:"All employees", value:t.total, key:"All", color:"#2463d6"},
+    {label:"Present", value:present, key:"Present", color:"#18864c"},
+    {label:"Not in", value:t.absent, key:"Absent", color:"#c84040"},
+    {label:"Half day", value:t.half, key:"Half day", color:"#d58b16"},
+    {label:"Leave", value:t.leave, key:"On leave", color:"#7952cb"},
+    {label:"Week off", value:t.weekOff, key:"Week off", color:"#7c8799"},
+    {label:"Holiday", value:t.holiday, key:"Holiday", color:"#168da5"},
+  ];
+  const summaryCards = <div className="attendance-summary" aria-label="Attendance status filters">
+    {statusCards.map(card=><button key={card.key} className={"attendance-card "+(status===card.key?"chosen":"")} aria-pressed={status===card.key} onClick={()=>{setStatus(card.key);setAttendanceView("Daily")}}>
+      <span className="attendance-card-label"><i style={{background:card.color}}/>{card.label}</span>
+      <strong>{card.value.toLocaleString("en-IN")}</strong>
+      {status===card.key && <Check size={13} className="card-check"/>}
+    </button>)}
+  </div>;
+  const beginCorrection = (p?: Employee) => {
+    const employee = p || scoped[0];
+    if (!employee) {notify("No employees in selected company");return;}
+    const r = attendance(employee,date,shifts,grace,corrections);
+    setCorrectionDraft({id:"COR-"+Date.now(),employeeId:employee.id,date:dateKey(date),status:r.status,inTime:time24(r.inTime)==="—"?"09:30":time24(r.inTime),outTime:time24(r.outTime)==="—"?"18:00":time24(r.outTime),breakMinutes:r.breakMinutes,reason:"",createdAt:new Date().toISOString()});
+  };
+  const saveCorrection = () => {
+    if (!correctionDraft || !correctionDraft.reason.trim()) return;
+    const d=correctionDraft;
+    if(isWorking(d.status)){
+      const a=shiftMinutes(d.inTime), b=shiftMinutes(d.outTime), elapsed=b<a?b+1440-a:b-a;
+      if(!Number.isFinite(elapsed)||elapsed<=0||d.breakMinutes<0||d.breakMinutes>=elapsed){notify("Enter valid punch times and break duration");return;}
+    }
+    setCorrections(old=>[...old,{...d,reason:d.reason.trim()}]);
+    setCorrectionDraft(null);
+    notify("Demo attendance correction saved");
+  };
+  function Table({data}:{data:RecordRow[]}) {
+    const list = data.slice((pg-1)*10, pg*10);
+    return <>
+      <div className="table-scroll register-scroll">
+        <table className="data-table attendance-table">
+          <thead><tr><th>Employee</th><th>In</th><th>Out</th><th>Break</th><th>Work hrs</th><th>Status</th><th>Sub status</th><th>OT</th><th>Penalty</th><th className="table-log-heading">Logs</th></tr></thead>
+          <tbody>{list.map(r=><tr key={r.id}>
+            <td><button className="employee-link" onClick={()=>setSelected(r)}>
+              <Avatar person={r} size={35}/><span><b>{r.name}</b><small>{r.role} <span className="employee-code">· {r.id}</span></small></span>
+            </button></td>
+            <td className={"punch-time "+(r.status==="Late"?"late-time":"")}>{time24(r.inTime)}</td>
+            <td className="punch-time">{time24(r.outTime)}</td>
+            <td className="punch-time">{duration(r.breakMinutes)}</td>
+            <td className="worked-time">{duration(r.minutes)}</td>
+            <td><button className={"register-status register-status-"+r.status.toLowerCase().replace(/ /g,"-")} aria-label={"View status for "+r.name} onClick={()=>setSelected(r)}><i/>{statusLabel(r.status)}<ChevronDown size={12}/></button></td>
+            <td>{r.correction?<span className="record-note corrected">Corrected</span>:r.status==="Late"?<span className="record-note late-note">{r.late}m late</span>:<span className="empty-value">—</span>}</td>
+            <td>{r.ot>0?<span className="ot-tag" title="Extra time candidate — pending policy approval">{duration(r.ot)}</span>:<span className="empty-value">—</span>}</td>
+            <td><span className="empty-value" title="No penalty policy applied in the demo">—</span></td>
+            <td><button className="log-link" onClick={()=>setSelected(r)}>{isWorking(r.status)?"View logs":"View details"}<ChevronRight size={13}/></button></td>
+          </tr>)}</tbody>
+        </table>
       </div>
-    );
-  }
-  function Table({
-    data,
-    mini = false,
-  }: {
-    data: RecordRow[];
-    mini?: boolean;
-  }) {
-    const list = mini ? data.slice(0, 5) : data.slice((pg - 1) * 10, pg * 10);
-    return (
-      <>
-        <div className="table-scroll">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Employee</th>
-                <th>Check in</th>
-                <th>Check out</th>
-                <th>Work duration</th>
-                <th>Shift</th>
-                <th>Status</th>
-                <th>
-                  <span className="sr-only">Details</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((r) => (
-                <tr key={r.id}>
-                  <td>
-                    <button
-                      className="employee-link"
-                      onClick={() => setSelected(r)}
-                    >
-                      <Avatar person={r} />
-                      <span>
-                        <b>{r.name}</b>
-                        <small>
-                          {r.id} · {r.department}
-                        </small>
-                      </span>
-                    </button>
-                  </td>
-                  <td className={r.status === "Late" ? "text-amber-700" : ""}>
-                    {r.inTime}
-                  </td>
-                  <td>{r.outTime}</td>
-                  <td>
-                    <div className="work-duration">
-                      <span>{duration(r.minutes)}</span>
-                      <div>
-                        <i
-                          style={{
-                            width: Math.min(100, (r.minutes / 480) * 100) + "%",
-                            background: r.minutes ? "#7c92e5" : "transparent",
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </td>
-                  <td>
-                    <span className="subtle-tag">{r.shift}</span>
-                  </td>
-                  <td>
-                    <Badge status={r.status} />
-                  </td>
-                  <td>
-                    <IconBtn
-                      label={"View " + r.name}
-                      onClick={() => setSelected(r)}
-                    >
-                      <ChevronRight size={16} />
-                    </IconBtn>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="mobile-rows">
-          {list.map((r) => (
-            <button
-              key={r.id}
-              className="mobile-record"
-              onClick={() => setSelected(r)}
-            >
-              <div className="flex items-center gap-3">
-                <Avatar person={r} />
-                <span className="flex-1 text-left min-w-0">
-                  <b className="block truncate">{r.name}</b>
-                  <small>
-                    {r.id} · {r.department}
-                  </small>
-                </span>
-                <Badge status={r.status} />
-              </div>
-              <div className="mobile-time">
-                <span>
-                  Check in<b>{r.inTime}</b>
-                </span>
-                <span>
-                  Check out<b>{r.outTime}</b>
-                </span>
-                <span>
-                  Work time<b>{duration(r.minutes)}</b>
-                </span>
-              </div>
-            </button>
-          ))}
-        </div>
-        {!list.length && <Empty />}
-        {!mini && data.length > 0 && (
-          <div className="table-foot">
-            <span>
-              Showing {(pg - 1) * 10 + 1}–{Math.min(pg * 10, data.length)} of{" "}
-              {data.length} records
-            </span>
-            <div className="flex gap-2 items-center">
-              <Btn disabled={pg === 1} onClick={() => setPg((p) => p - 1)}>
-                <ChevronLeft size={15} />
-                Prev
-              </Btn>
-              <b className="page-num">{pg}</b>
-              <Btn
-                disabled={pg * 10 >= data.length}
-                onClick={() => setPg((p) => p + 1)}
-              >
-                Next
-                <ChevronRight size={15} />
-              </Btn>
-            </div>
-          </div>
-        )}
-      </>
-    );
+      <div className="mobile-rows register-mobile-rows">{list.map(r=><button key={r.id} className="mobile-record" onClick={()=>setSelected(r)}>
+        <div className="flex items-center gap-3"><Avatar person={r}/><span className="flex-1 text-left min-w-0"><b className="block truncate">{r.name}</b><small>{r.role} · {r.id}</small></span><span className={"register-status register-status-"+r.status.toLowerCase().replace(/ /g,"-")}><i/>{statusLabel(r.status)}</span></div>
+        <div className="mobile-time"><span>In<b>{time24(r.inTime)}</b></span><span>Out<b>{time24(r.outTime)}</b></span><span>Break<b>{duration(r.breakMinutes)}</b></span><span>Work hrs<b>{duration(r.minutes)}</b></span></div>
+        <div className="mobile-record-foot"><span>{r.correction?"Corrected":r.status==="Late"?r.late+"m late":r.shift+" shift"}</span><span>View logs <ChevronRight size={13}/></span></div>
+      </button>)}</div>
+      {!list.length&&<Empty/>}
+      {data.length>0&&<div className="table-foot"><span>Showing {(pg-1)*10+1}–{Math.min(pg*10,data.length)} of {data.length} employees <span className="foot-separator">·</span> Demo records</span>
+        <div className="flex gap-2 items-center"><Btn disabled={pg===1} onClick={()=>setPg(p=>p-1)}><ChevronLeft size={15}/>Previous</Btn><b className="page-num">{pg}</b><Btn disabled={pg*10>=data.length} onClick={()=>setPg(p=>p+1)}>Next<ChevronRight size={15}/></Btn></div>
+      </div>}
+    </>;
   }
   const filterBar = (
     <div className="filter-bar">
@@ -896,7 +800,7 @@ export default function App() {
         >
           {["All", "Present", ...statuses].map((s) => (
             <option key={s} value={s}>
-              {s === "All" ? "All statuses" : s}
+              {s === "All" ? "All statuses" : s === "On time" ? "On time" : s === "Late" ? "Late arrival" : statusLabel(s)}
             </option>
           ))}
         </select>
@@ -1169,7 +1073,8 @@ export default function App() {
       </div>
     </Panel>
   );
-  const title = page === "Overview" ? "Workforce overview" : page;
+  const isRegister = page === "Overview" || page === "Attendance";
+  const title = page === "Overview" ? "Daily attendance" : page === "Attendance" ? "Attendance register" : page;
   return (
     <div className={`app ${compact ? "compact" : ""}`}>
       <div
@@ -1224,7 +1129,7 @@ export default function App() {
                   className={page === name ? "active" : ""}
                 >
                   <Icon size={19} strokeWidth={1.8} />
-                  <span>{name}</span>
+                  <span>{name === "Overview" ? "Dashboard" : name}</span>
                   {name === "Leave & approvals" && pending > 0 && (
                     <i>{pending}</i>
                   )}
@@ -1278,12 +1183,13 @@ export default function App() {
             <div className="breadcrumbs">
               <span>Workspace</span>
               <ChevronRight size={14} />
-              <b>{page}</b>
+              <b>{page === "Overview" ? "Dashboard" : page}</b>
             </div>
           </div>
           <div className="top-right">
             <button
               className="global-search"
+              aria-label="Find an employee"
               onClick={() => {
                 setSearchTerm("");
                 setSearchOpen(true);
@@ -1360,15 +1266,10 @@ export default function App() {
           </div>
         </header>
         <main className="content" key={page}>
-          <div className="page-head">
+          <div className={"page-head "+(isRegister?"attendance-page-head":"")}>
             <div className="min-w-0">
-              <div className="page-meta">
-                <span className="live-dot" /> Demo workspace{" "}
-                <span className="meta-sep">/</span>{" "}
-                <span>Attendance management</span>
-              </div>
               <h1>{title}</h1>
-              <p>{pageDesc[page]}</p>
+              <p>{isRegister ? new Intl.DateTimeFormat("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(date) : pageDesc[page]}</p>
             </div>
             <div className="page-actions">
               <label className="select-wrap company-select">
@@ -1392,120 +1293,26 @@ export default function App() {
                 page === "Reports" ||
                 page === "Payroll") &&
                 dateControl}
-              {page === "Employees" ? (
-                <Btn primary onClick={startAdd}>
-                  <Plus size={16} /> Add employee
-                </Btn>
-              ) : page === "Attendance" ||
-                page === "Overview" ||
-                page === "Reports" ? (
-                <Btn
-                  primary
-                  onClick={() =>
-                    exportRows(page === "Overview" ? rows : filtered)
-                  }
-                >
-                  <Download size={16} /> Export
-                </Btn>
-              ) : null}
+              {page === "Employees" ? <Btn primary onClick={startAdd}><Plus size={16}/> Add employee</Btn> : isRegister ? <>
+                <Btn onClick={()=>attendanceView==="Monthly muster"?exportMuster():exportRows(filtered)}><Download size={16}/> Download</Btn>
+                <Btn primary onClick={()=>beginCorrection()}><ClipboardCheck size={16}/> Add correction</Btn>
+              </> : page === "Reports" ? <Btn primary onClick={()=>exportRows(filtered)}><Download size={16}/> Export</Btn> : null}
             </div>
           </div>
-          {page === "Overview" && (
-            <div className="space-y-5 animate-enter">
-              <MetricGrid />
-              <div className="dashboard-split">
-                {mainChart}
-                {distribution}
-              </div>
-              <div className="dashboard-split secondary-row">
-                {departmentPanel}
-                {activityPanel}
-              </div>
-              <Panel
-                title="Today's attendance register"
-                sub={rows.length + " employees · " + fmtDate(date)}
-                action={
-                  <button
-                    className="text-link"
-                    onClick={() => go("Attendance")}
-                  >
-                    Full register <ArrowRight size={14} />
-                  </button>
-                }
-              >
-                <Table data={rows} mini />
-              </Panel>
-            </div>
-          )}
-          {page === "Attendance" && (
-            <div className="space-y-5 animate-enter">
-              <MetricGrid />
-              <Panel
-                title="Attendance register"
-                sub="Daily records and month-wise muster"
-                action={
-                  <div className="segmented">
-                    {["Daily", "Monthly muster"].map((v) => (
-                      <button
-                        key={v}
-                        onClick={() => setAttendanceView(v)}
-                        className={attendanceView === v ? "selected" : ""}
-                      >
-                        {v}
-                      </button>
-                    ))}
+          {isRegister && (
+            <div className="attendance-desk animate-enter">
+              {summaryCards}
+              <section className="panel corporate-register">
+                <div className="register-head">
+                  <div className="register-title"><h2>{attendanceView==="Daily"?"Attendance records":"Monthly muster"}</h2><span>{attendanceView==="Daily"?filtered.length+" employees":date.toLocaleDateString("en-IN",{month:"long",year:"numeric"})}</span></div>
+                  <div className="register-switch" role="group" aria-label="Attendance view">
+                    {["Daily","Monthly muster"].map(v=><button key={v} aria-pressed={attendanceView===v} onClick={()=>{setAttendanceView(v);setStatus("All")}} className={attendanceView===v?"selected":""}>{v==="Daily"?<CalendarCheck size={15}/>:<CalendarRange size={15}/>} {v}</button>)}
                   </div>
-                }
-                className="register-panel"
-              >
-                <div className="week-strip">
-                  <IconBtn
-                    label="Previous week"
-                    onClick={() => setDate((d) => addDays(d, -7))}
-                  >
-                    <ChevronLeft size={18} />
-                  </IconBtn>
-                  <div className="week-days">
-                    {Array.from({ length: 7 }, (_, i) =>
-                      addDays(date, i - ((date.getDay() + 6) % 7)),
-                    ).map((d) => (
-                      <button
-                        key={dateKey(d)}
-                        onClick={() => setDate(d)}
-                        className={
-                          dateKey(d) === dateKey(date) ? "selected" : ""
-                        }
-                      >
-                        <small>
-                          {d.toLocaleDateString("en-IN", { weekday: "short" })}
-                        </small>
-                        <strong>{d.getDate()}</strong>
-                        <span>
-                          {d.toLocaleDateString("en-IN", { month: "short" })}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                  <IconBtn
-                    label="Next week"
-                    onClick={() => setDate((d) => addDays(d, 7))}
-                  >
-                    <ChevronRight size={18} />
-                  </IconBtn>
                 </div>
                 {filterBar}
-                {attendanceView === "Daily" ? (
-                  <Table data={filtered} />
-                ) : (
-                  <Muster
-                    rows={filtered}
-                    date={date}
-                    shifts={shifts}
-                    grace={grace}
-                    select={setSelected}
-                  />
-                )}
-              </Panel>
+                {attendanceView==="Daily"?<Table data={filtered}/>:<Muster rows={filtered} date={date} shifts={shifts} grace={grace} corrections={corrections} select={setSelected}/>}
+              </section>
+              <div className="register-note"><span><Info size={14}/> Sample data · 24-hour punch times · OT is a candidate, not approved pay</span><button onClick={()=>go("Reports")}>Attendance analytics <ArrowRight size={14}/></button></div>
             </div>
           )}
           {page === "Employees" && (
@@ -1884,10 +1691,13 @@ export default function App() {
                             [
                               "Department",
                               "Total",
-                              "Present",
-                              "Late",
-                              "Absent",
+                              "Present (full day)",
+                              "Late (subset)",
+                              "Half day",
+                              "Not in",
                               "Leave",
+                              "Week off",
+                              "Holiday",
                             ],
                             ...departments.map((d) => {
                               const x = totals(
@@ -1896,10 +1706,13 @@ export default function App() {
                               return [
                                 d,
                                 x.total,
-                                x.onTime + x.late + x.half,
+                                x.onTime + x.late,
                                 x.late,
+                                x.half,
                                 x.absent,
                                 x.leave,
+                                x.weekOff,
+                                x.holiday,
                               ];
                             }),
                           ]);
@@ -1912,7 +1725,7 @@ export default function App() {
                               e.id,
                               e.name,
                               ...dates.map(
-                                (d) => attendance(e, d, shifts, grace).status,
+                                (d) => attendance(e, d, shifts, grace, corrections).status,
                               ),
                             ]),
                           ]);
@@ -2121,6 +1934,7 @@ export default function App() {
                         setLeaves(seedLeave);
                         setGrace(10);
                         setOffline(false);
+                        setCorrections([]);
                         notify("Demo data reset");
                       }
                     }}
@@ -2194,14 +2008,14 @@ export default function App() {
               ))}
             </div>
             <div className="drawer-section">
-              <h3>Biometric punch summary</h3>
+              <h3>Attendance punch summary</h3>
               <div className="punch-item">
                 <span className="metric-icon green">
                   <LogIn size={19} />
                 </span>
                 <div>
                   <b>First check-in</b>
-                  <small>eSSL device · sample</small>
+                  <small>{selectedRow.correction?"Corrected demo record":"eSSL device · sample"}</small>
                 </div>
                 <strong>{selectedRow.inTime}</strong>
               </div>
@@ -2211,7 +2025,7 @@ export default function App() {
                 </span>
                 <div>
                   <b>Last check-out</b>
-                  <small>eSSL device · sample</small>
+                  <small>{selectedRow.correction?"Corrected demo record":"eSSL device · sample"}</small>
                 </div>
                 <strong>{selectedRow.outTime}</strong>
               </div>
@@ -2221,8 +2035,8 @@ export default function App() {
                   <b>{duration(selectedRow.minutes)}</b>
                 </div>
                 <div>
-                  <span>Late entry</span>
-                  <b>{selectedRow.late} min</b>
+                  <span>Break</span>
+                  <b>{duration(selectedRow.breakMinutes)}</b>
                 </div>
                 <div>
                   <span>Extra time</span>
@@ -2230,6 +2044,7 @@ export default function App() {
                 </div>
               </div>
             </div>
+            {corrections.filter(c=>c.employeeId===selected.id&&c.date===dateKey(date)).length>0&&<div className="drawer-section"><h3>Demo correction history</h3>{corrections.filter(c=>c.employeeId===selected.id&&c.date===dateKey(date)).slice().reverse().map(c=><div className="punch-item" key={c.id}><span className="metric-icon indigo"><ClipboardCheck size={18}/></span><div><b>{statusLabel(c.status)}</b><small>{c.reason}</small><small>{new Date(c.createdAt).toLocaleString("en-IN")}</small></div></div>)}</div>}
             <div className="security-note">
               <ShieldCheck size={20} />
               <p>
@@ -2237,9 +2052,9 @@ export default function App() {
                 simulated attendance information.
               </p>
             </div>
+            <Btn primary className="w-full mt-4" onClick={()=>beginCorrection(selected)}><ClipboardCheck size={16}/> Add attendance correction</Btn>
             <Btn
-              primary
-              className="w-full mt-4"
+              className="w-full mt-2"
               onClick={() => exportRows([selectedRow])}
             >
               <Download size={16} />
@@ -2248,6 +2063,20 @@ export default function App() {
           </section>
         </div>
       )}
+      {correctionDraft&&<Modal title="Attendance correction" sub="Admin demo · original sample punches are preserved" close={()=>setCorrectionDraft(null)}>
+        <form className="form-grid" onSubmit={e=>{e.preventDefault();saveCorrection()}}>
+          <label>Employee<select required value={correctionDraft.employeeId} onChange={e=>{const emp=scoped.find(p=>p.id===e.target.value);if(emp)beginCorrection(emp)}}>
+            {scoped.map(p=><option key={p.id} value={p.id}>{p.name} · {p.id}</option>)}
+          </select></label>
+          <label>Date<input value={fmtDate(date)} readOnly/></label>
+          <label>Attendance status<select aria-label="Attendance status" value={correctionDraft.status} onChange={e=>setCorrectionDraft({...correctionDraft,status:e.target.value as Status})}>{statuses.map(s=><option key={s} value={s}>{s==="On time"?"Present (on time)":s==="Late"?"Present (late)":statusLabel(s)}</option>)}</select></label>
+          {isWorking(correctionDraft.status)&&<><div className="grid grid-cols-2 gap-3"><label>In time<input required type="time" value={correctionDraft.inTime} onChange={e=>setCorrectionDraft({...correctionDraft,inTime:e.target.value})}/></label><label>Out time<input required type="time" value={correctionDraft.outTime} onChange={e=>setCorrectionDraft({...correctionDraft,outTime:e.target.value})}/></label></div>
+          <label>Break minutes<input required type="number" min="0" max="720" value={correctionDraft.breakMinutes} onChange={e=>setCorrectionDraft({...correctionDraft,breakMinutes:+e.target.value})}/></label></>}
+          <label>Reason for correction<textarea required rows={3} value={correctionDraft.reason} placeholder="e.g. Biometric punch missing" onChange={e=>setCorrectionDraft({...correctionDraft,reason:e.target.value})}/></label>
+          <div className="correction-note"><ShieldCheck size={17}/> This is a local demo correction, not a real attendance or payroll record.</div>
+          <div className="flex justify-end gap-2"><Btn onClick={()=>setCorrectionDraft(null)}>Cancel</Btn><Btn primary type="submit"><Check size={16}/> Save correction</Btn></div>
+        </form>
+      </Modal>}
       {add && (
         <Modal
           title="Add employee"
@@ -2483,12 +2312,14 @@ function Muster({
   date,
   shifts,
   grace,
+  corrections,
   select,
 }: {
   rows: RecordRow[];
   date: Date;
   shifts: Shift[];
   grace: number;
+  corrections: Correction[];
   select: (p: Employee) => void;
 }) {
   const [p, setP] = useState(1);
@@ -2500,6 +2331,8 @@ function Muster({
     Absent: "A",
     "On leave": "LV",
     "Half day": "HD",
+    "Week off":"WO",
+    Holiday:"H",
   };
   return (
     <>
@@ -2531,7 +2364,7 @@ function Muster({
                   </button>
                 </th>
                 {days.map((d) => {
-                  const s = attendance(e, d, shifts, grace).status;
+                  const s = attendance(e, d, shifts, grace, corrections).status;
                   return (
                     <td key={dateKey(d)} title={fmtDate(d) + " · " + s}>
                       <span

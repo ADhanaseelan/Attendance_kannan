@@ -22,6 +22,8 @@ export const statuses = [
   "Absent",
   "On leave",
   "Half day",
+  "Week off",
+  "Holiday",
 ] as const;
 export type Status = (typeof statuses)[number];
 export type Employee = {
@@ -38,9 +40,30 @@ export type RecordRow = Employee & {
   inTime: string;
   outTime: string;
   minutes: number;
+  breakMinutes: number;
+  correction?: string;
   late: number;
   ot: number;
 };
+export type Correction = {
+  id: string;
+  employeeId: string;
+  date: string;
+  status: Status;
+  inTime: string;
+  outTime: string;
+  breakMinutes: number;
+  reason: string;
+  createdAt: string;
+};
+export const isWorking = (status: Status) => ["On time", "Late", "Half day"].includes(status);
+export const time24 = (value: string) => {
+  if (!value || value === "—") return "—";
+  const match = /^(\d+):(\d+) (AM|PM)$/.exec(value);
+  if (!match) return value;
+  return String((Number(match[1]) % 12) + (match[3] === "PM" ? 12 : 0)).padStart(2, "0") + ":" + match[2];
+};
+export const statusLabel = (s: string) => ({ "On time": "Present", "Late": "Present", "Absent": "Not in", "On leave": "Leave", "Half day": "Half day", "Week off": "Week off", "Holiday": "Holiday" }[s] ?? s);
 export type Shift = {
   name: string;
   start: string;
@@ -210,6 +233,7 @@ export function attendance(
   date: Date,
   shifts: Shift[],
   grace = 10,
+  corrections: Correction[] = [],
 ): RecordRow {
   const hash =
     Array.from(e.id).reduce((a, c) => Math.imul(31, a) + c.charCodeAt(0), 0) >>>
@@ -226,7 +250,7 @@ export function attendance(
   const rand = (mixed ^ (mixed >>> 16)) >>> 0;
   const p = rand % 100,
     status: Status =
-      p < 82
+      date.getMonth() === 11 && date.getDate() === 25 ? "Holiday" : date.getDay() === 0 && ["General", "Flexible"].includes(e.shift) ? "Week off" : p < 82
         ? "On time"
         : p < 90
           ? "Late"
@@ -238,7 +262,7 @@ export function attendance(
   const sh = shifts.find((s) => s.name === e.shift) || shifts[0];
   const start = shiftMinutes(sh.start),
     end = shiftMinutes(sh.end) + (shiftMinutes(sh.end) <= start ? 1440 : 0);
-  const no = status === "Absent" || status === "On leave";
+  const no = !isWorking(status);
   const delta =
     status === "Late"
       ? grace + 1 + (rand % 28)
@@ -254,12 +278,22 @@ export function attendance(
         0,
         outTime - inTime - (status === "Half day" ? 0 : sh.breakMinutes),
       );
+  const updated = [...corrections].reverse().find(c => c.employeeId === e.id && c.date === dateKey(date));
+  if (updated) {
+    const hasPunch = isWorking(updated.status);
+    const a = hasPunch ? shiftMinutes(updated.inTime) : 0;
+    const b = hasPunch ? shiftMinutes(updated.outTime) : 0;
+    const elapsed = b < a ? b + 1440 - a : b - a;
+    const worked = hasPunch ? Math.max(0, elapsed - updated.breakMinutes) : 0;
+    return {...e, status: updated.status, inTime: hasPunch ? clock(a) : "—", outTime: hasPunch ? clock(b) : "—", minutes: worked, breakMinutes: hasPunch ? updated.breakMinutes : 0, late: updated.status === "Late" ? Math.max(0, a - start) : 0, ot: 0, correction: updated.reason};
+  }
   return {
     ...e,
     status,
     inTime: no ? "—" : clock(inTime),
     outTime: no ? "—" : clock(outTime),
     minutes,
+    breakMinutes: no || status === "Half day" ? 0 : sh.breakMinutes,
     late: status === "Late" ? delta : 0,
     ot: no || status === "Half day" ? 0 : Math.max(0, outTime - end),
   };
@@ -272,6 +306,8 @@ export function totals(rows: RecordRow[]) {
     absent: rows.filter((r) => r.status === "Absent").length,
     leave: rows.filter((r) => r.status === "On leave").length,
     half: rows.filter((r) => r.status === "Half day").length,
+    weekOff: rows.filter((r) => r.status === "Week off").length,
+    holiday: rows.filter((r) => r.status === "Holiday").length,
   };
 }
 export function downloadCSV(name: string, rows: (string | number)[][]) {
