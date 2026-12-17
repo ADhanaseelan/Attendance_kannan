@@ -56,6 +56,18 @@ try {
     (await page.locator(".attendance-card").first().innerText()).includes("328"),
     "328 workforce",
   );
+  assert(await page.locator(".attendance-table tbody tr").count()===9,"Nine visible daily records");
+  await page.getByRole("button",{name:"Next",exact:true}).click();
+  assert((await page.locator(".corporate-register .table-foot").innerText()).includes("10–18"));
+  await page.getByRole("button",{name:"Previous",exact:true}).click();
+  await page.getByRole("button",{name:"Find an employee",exact:true}).click();
+  await page.getByRole("dialog",{name:"Find an employee"}).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button",{name:"Notifications",exact:true}).click();
+  await page.getByRole("button",{name:"Close notifications",exact:true}).click();
+  await page.getByRole("button",{name:/^Correct status for/}).first().click();
+  await page.getByRole("dialog",{name:"Attendance correction"}).waitFor();
+  await page.getByRole("button",{name:"Cancel",exact:true}).click();
   await page.getByLabel("Select company").selectOption("1");
   assert(
     (await page.locator(".attendance-card").first().innerText()).includes("48"),
@@ -63,6 +75,7 @@ try {
   );
   await page.getByLabel("Select company").selectOption("-1");
   await page.getByRole("button", { name: /^Not in/ }).click();
+  await page.getByRole("button", { name: /^Filter/ }).click();
   assert(
     (await page.getByLabel("Filter status").inputValue()) === "Absent",
     "Metric navigation status",
@@ -71,6 +84,10 @@ try {
   for (const s of await page.locator(".data-table .register-status").allTextContents())
     assert(s.trim() === "Not in");
   await page.getByLabel("Filter status").selectOption("All");
+  await page.getByLabel("Filter department").selectOption({index:1});
+  await page.getByRole("button",{name:"Clear filters",exact:true}).click();
+  assert(await page.getByLabel("Filter department").inputValue()==="All");
+  await page.getByRole("button",{name:"Done",exact:true}).click();
   await page
     .getByRole("button", { name: "Monthly muster", exact: true })
     .click();
@@ -158,6 +175,10 @@ try {
     path: "test-results/final-mobile.png",
     fullPage: false,
   });
+  await page.getByRole("button",{name:/^Filter/}).click();
+  assert(await page.getByLabel("Filter status").isVisible());
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await page.getByRole("button",{name:"Done",exact:true}).click();
   await page.getByRole("button", { name: "Open menu" }).click();
   await page.getByRole("button", { name: "Attendance", exact: true }).click();
   await page.waitForTimeout(150);

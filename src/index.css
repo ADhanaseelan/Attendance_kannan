@@ -3047,3 +3047,149 @@ button:active:not(:disabled) {
   .date-control .date-field { min-width: 0; flex: 1 1 auto; }
   .date-control .icon-btn { flex-shrink: 0; }
 }
+
+/* Attendance-first office workspace. The established blue/white palette stays unchanged. */
+.register-utilities, .register-alerts { display: none; }
+.register-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 15px 18px;
+  background: #fff;
+}
+.register-toolbar .search-field { max-width: 320px; min-height: 40px; }
+.register-toolbar .btn { min-height: 40px; }
+.register-toolbar-end { margin-left: auto; }
+.filter-toggle.is-open { border-color: #b9cdeb; background: #f2f6fd; color: #205bc5; }
+.filter-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: #e8f0fd;
+  color: #205bc5;
+  font-size: 10px;
+}
+.register-filter-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  background: #f8fafc;
+  border-top: 1px solid #e6ebf1;
+}
+.register-filter-fields .select-wrap { min-width: 160px; }
+.register-filter-fields .select-wrap select { flex: 1; max-width: 210px; }
+.filter-reset,.filter-done {
+  min-height: 35px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #2463d7;
+  white-space: nowrap;
+}
+.filter-reset:hover,.filter-done:hover { background: #eaf1ff; border-radius: 6px; }
+.filter-done { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; }
+.muster-period {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 18px;
+  font-size: 12px;
+  color: #6b788b;
+  border-top: 1px solid #e8edf2;
+}
+.muster-period strong { color: #26364d; }
+.muster-period span { margin-left: auto; }
+.register-toolbar .search-field input { font-size: 13px; }
+.register-status:focus-visible,.filter-toggle:focus-visible,.register-utilities button:focus-visible { outline: 2px solid #2463d7; outline-offset: 2px; }
+@media (min-width: 901px) {
+  .register-layout .topbar { display: none; }
+  .register-layout .content { max-width: none; padding: 28px 26px 22px; }
+  .register-layout .page-head { margin-bottom: 22px; }
+  .register-layout .page-head h1 { font-size: 27px; letter-spacing: -.8px; }
+  .register-layout .page-head p { font-size: 14px; }
+  .register-layout .page-actions .btn, .register-layout .page-actions .select-wrap, .register-layout .date-control { min-height: 40px; }
+  .register-layout .page-actions .btn { font-size: 13px; }
+  .register-layout .date-field { font-size: 12px; }
+  .register-layout .attendance-desk { gap: 18px; }
+  .register-layout .attendance-card { min-height: 96px; padding: 15px 14px; }
+  .register-layout .attendance-card-label { font-size: 13px; font-weight: 500; }
+  .register-layout .attendance-card strong { font-size: 29px; margin-top: 9px; }
+  .register-layout .attendance-card.chosen { background: #fff; box-shadow: 0 0 0 1px #2863ce; }
+  .register-layout .attendance-table td { height: 59px; padding-top: 11px; padding-bottom: 11px; font-size: 13px; }
+  .register-layout .attendance-table th { padding-top: 14px; padding-bottom: 14px; font-size: 12px; }
+  .register-layout .employee-link b { font-size: 13px; }
+  .register-layout .employee-link small { font-size: 11px; }
+  .register-layout .register-status { font-size: 12px; padding: 6px 9px; }
+  .register-layout .record-note,.register-layout .ot-tag,.register-layout .log-link { font-size: 12px; }
+  .register-layout .corporate-register .table-foot { font-size: 12px; }
+  .register-layout .corporate-register { border-radius: 11px; }
+  .register-layout .table-foot .btn { font-size: 12px; }
+  .register-utilities {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    gap: 6px;
+  }
+  .register-utilities button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    min-width: 0;
+    flex: 1;
+    min-height: 35px;
+    padding: 7px 5px;
+    gap: 6px;
+    border: 1px solid #e2e6ec;
+    border-radius: 7px;
+    color: #586477;
+    font-weight: 550;
+    font-size: 11px;
+    background: #fff;
+  }
+  .register-utilities button:hover { background: #f1f5fc; color: #205bc5; }
+  .register-utilities button i { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; background: #d8942a; border-radius: 50%; }
+  .compact .register-utilities { flex-direction: column; }
+  .compact .register-utilities button { width: 100%; }
+  .compact .register-utilities button span { display: none; }
+  .register-alerts { display: block; }
+  .register-alerts .notification-pop { position: fixed; left: calc(var(--sidebar) + 10px); top: auto; right: auto; bottom: 95px; width: 290px; }
+}
+@media (min-width: 901px) and (max-width: 1240px) {
+  .register-layout .content { padding: 24px 18px 20px; }
+  .register-layout .attendance-card { min-height: 86px; padding: 12px 10px; }
+  .register-layout .attendance-card-label { font-size: 11px; }
+  .register-layout .attendance-card strong { font-size: 26px; }
+}
+@media (min-width: 1600px) {
+  .register-layout:not(.compact) { --sidebar: 258px; }
+  .register-layout .content { padding: 30px 32px 24px; }
+  .register-layout .page-head h1 { font-size: 29px; }
+  .register-layout .page-head p { font-size: 15px; }
+  .register-layout .attendance-card { min-height: 102px; padding: 15px 17px; }
+  .register-layout .attendance-card-label { font-size: 14px; }
+  .register-layout .attendance-card strong { font-size: 31px; }
+  .register-layout .nav-group button { font-size: 14px; height: 44px; }
+  .register-layout .attendance-table td { height: 66px; font-size: 14px; }
+  .register-layout .attendance-table th { font-size: 13px; }
+  .register-layout .employee-link b { font-size: 14px; }
+  .register-layout .employee-link small { font-size: 12px; }
+  .register-layout .record-note,.register-layout .log-link { font-size: 13px; }
+}
+@media (max-width: 700px) {
+  .register-toolbar { padding: 12px 12px; gap: 8px; }
+  .register-toolbar .search-field { flex: 1 1 100%; max-width: none; min-height: 39px; }
+  .register-toolbar .btn { min-height: 36px; font-size: 11px; }
+  .register-toolbar-end { margin-left: auto; }
+  .register-filter-fields { padding: 10px 12px; gap: 7px; }
+  .register-filter-fields .select-wrap { flex: 1 1 130px; min-width: 0; }
+  .register-filter-fields .select-wrap select { width: 100%; }
+  .filter-done { margin-left: auto; }
+}

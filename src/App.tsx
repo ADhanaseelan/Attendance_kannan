@@ -21,6 +21,7 @@ import {
   Download,
   Ellipsis,
   FileBarChart2,
+  Filter,
   Fingerprint,
   LayoutDashboard,
   Menu,
@@ -459,6 +460,7 @@ export default function App() {
     [query, setQuery] = useState(""),
     [status, setStatus] = useState("All"),
     [dept, setDept] = useState("All"),
+    [filterOpen, setFilterOpen] = useState(false),
     [period, setPeriod] = useState("Week"),
     [attendanceView, setAttendanceView] = useState("Daily"),
     [activityTab, setActivityTab] = useState("All"),
@@ -486,6 +488,8 @@ export default function App() {
     setPage(p);
     history.pushState(null, "", "#" + encodeURIComponent(p));
     setNavOpen(false);
+    setFilterOpen(false);
+    setAlerts(false);
     setQuery("");
     setStatus("All");
     setDept("All");
@@ -495,6 +499,8 @@ export default function App() {
   useEffect(() => {
     const handle = () => {
       setPage(currentPage());
+      setFilterOpen(false);
+      setAlerts(false);
       setQuery("");
       setStatus("All");
       setDept("All");
@@ -515,6 +521,7 @@ export default function App() {
       }
       if (e.key === "Escape") {
         setSearchOpen(false);
+        setFilterOpen(false);
         setAlerts(false);
         setNavOpen(false);
       }
@@ -723,7 +730,7 @@ export default function App() {
     {statusCards.map(card=><button key={card.key} className={"attendance-card "+(status===card.key?"chosen":"")} aria-pressed={status===card.key} onClick={()=>{setStatus(card.key);setAttendanceView("Daily")}}>
       <span className="attendance-card-label"><i style={{background:card.color}}/>{card.label}</span>
       <strong>{card.value.toLocaleString("en-IN")}</strong>
-      {status===card.key && <Check size={13} className="card-check"/>}
+
     </button>)}
   </div>;
   const beginCorrection = (p?: Employee) => {
@@ -744,7 +751,8 @@ export default function App() {
     notify("Demo attendance correction saved");
   };
   function Table({data}:{data:RecordRow[]}) {
-    const list = data.slice((pg-1)*10, pg*10);
+    const pageSize = 9;
+    const list = data.slice((pg-1)*pageSize, pg*pageSize);
     return <>
       <div className="table-scroll register-scroll">
         <table className="data-table attendance-table">
@@ -757,7 +765,7 @@ export default function App() {
             <td className="punch-time">{time24(r.outTime)}</td>
             <td className="punch-time">{duration(r.breakMinutes)}</td>
             <td className="worked-time">{duration(r.minutes)}</td>
-            <td><button className={"register-status register-status-"+r.status.toLowerCase().replace(/ /g,"-")} aria-label={"View status for "+r.name} onClick={()=>setSelected(r)}><i/>{statusLabel(r.status)}<ChevronDown size={12}/></button></td>
+            <td><button className={"register-status register-status-"+r.status.toLowerCase().replace(/ /g,"-")} aria-label={"Correct status for "+r.name} onClick={()=>beginCorrection(r)}><i/>{statusLabel(r.status)}<ChevronDown size={12}/></button></td>
             <td>{r.correction?<span className="record-note corrected">Corrected</span>:r.status==="Late"?<span className="record-note late-note">{r.late}m late</span>:<span className="empty-value">—</span>}</td>
             <td>{r.ot>0?<span className="ot-tag" title="Extra time candidate — pending policy approval">{duration(r.ot)}</span>:<span className="empty-value">—</span>}</td>
             <td><span className="empty-value" title="No penalty policy applied in the demo">—</span></td>
@@ -768,17 +776,16 @@ export default function App() {
       <div className="mobile-rows register-mobile-rows">{list.map(r=><button key={r.id} className="mobile-record" onClick={()=>setSelected(r)}>
         <div className="flex items-center gap-3"><Avatar person={r}/><span className="flex-1 text-left min-w-0"><b className="block truncate">{r.name}</b><small>{r.role} · {r.id}</small></span><span className={"register-status register-status-"+r.status.toLowerCase().replace(/ /g,"-")}><i/>{statusLabel(r.status)}</span></div>
         <div className="mobile-time"><span>In<b>{time24(r.inTime)}</b></span><span>Out<b>{time24(r.outTime)}</b></span><span>Break<b>{duration(r.breakMinutes)}</b></span><span>Work hrs<b>{duration(r.minutes)}</b></span></div>
-        <div className="mobile-record-foot"><span>{r.correction?"Corrected":r.status==="Late"?r.late+"m late":r.shift+" shift"}</span><span>View logs <ChevronRight size={13}/></span></div>
+        <div className="mobile-record-foot"><span>{r.correction?"Corrected":r.status==="Late"?r.late+"m late":r.shift+" shift"}</span><span>{isWorking(r.status)?"View logs":"View details"} <ChevronRight size={13}/></span></div>
       </button>)}</div>
       {!list.length&&<Empty/>}
-      {data.length>0&&<div className="table-foot"><span>Showing {(pg-1)*10+1}–{Math.min(pg*10,data.length)} of {data.length} employees <span className="foot-separator">·</span> Demo records</span>
-        <div className="flex gap-2 items-center"><Btn disabled={pg===1} onClick={()=>setPg(p=>p-1)}><ChevronLeft size={15}/>Previous</Btn><b className="page-num">{pg}</b><Btn disabled={pg*10>=data.length} onClick={()=>setPg(p=>p+1)}>Next<ChevronRight size={15}/></Btn></div>
+      {data.length>0&&<div className="table-foot"><span>Showing {(pg-1)*pageSize+1}–{Math.min(pg*pageSize,data.length)} of {data.length} employees <span className="foot-separator">·</span> Demo records</span>
+        <div className="flex gap-2 items-center"><Btn disabled={pg===1} onClick={()=>setPg(p=>p-1)}><ChevronLeft size={15}/>Previous</Btn><b className="page-num">{pg}</b><Btn disabled={pg*pageSize>=data.length} onClick={()=>setPg(p=>p+1)}>Next<ChevronRight size={15}/></Btn></div>
       </div>}
     </>;
   }
-  const filterBar = (
-    <div className="filter-bar">
-      <label className="search-field">
+  const searchField = (
+    <label className="search-field">
         <Search size={17} />
         <input
           placeholder="Search name or employee ID"
@@ -791,6 +798,9 @@ export default function App() {
           </button>
         )}
       </label>
+  );
+  const filterFields = (
+    <>
       <label className="select-wrap">
         <SlidersHorizontal size={15} />
         <select
@@ -821,7 +831,33 @@ export default function App() {
         </select>
         <ChevronDown size={14} />
       </label>
-    </div>
+    </>
+  );
+  const activeFilterCount = Number(status !== "All") + Number(dept !== "All");
+  const filterBar = (
+    <div className="filter-bar">{searchField}{filterFields}</div>
+  );
+  const registerToolbar = (
+    <>
+      <div className="register-toolbar">
+        {searchField}
+        <button type="button" className={"btn filter-toggle " + (filterOpen ? "is-open" : "")}
+          aria-expanded={filterOpen} aria-controls="register-filters" onClick={()=>setFilterOpen(v=>!v)}>
+          <Filter size={16}/> Filter {activeFilterCount>0 && <span className="filter-count">{activeFilterCount}</span>}
+        </button>
+        <div className="register-toolbar-end">
+          <Btn onClick={()=>{setAttendanceView(attendanceView==="Daily"?"Monthly muster":"Daily");setStatus("All");setFilterOpen(false)}}>
+            {attendanceView==="Daily"?<><CalendarRange size={16}/> Monthly muster <ArrowRight size={15}/></>:<><CalendarCheck size={16}/> Daily <ArrowRight size={15}/></>}
+          </Btn>
+        </div>
+      </div>
+      {filterOpen && <div className="register-filter-fields" id="register-filters">
+        {filterFields}
+        {activeFilterCount>0 && <button type="button" className="filter-reset" onClick={()=>{setStatus("All");setDept("All")}}>Clear filters</button>}
+        <button type="button" className="filter-done" onClick={()=>setFilterOpen(false)}>Done <Check size={14}/></button>
+      </div>}
+      {attendanceView==="Monthly muster"&&<div className="muster-period"><CalendarRange size={16}/><strong>{date.toLocaleDateString("en-IN",{month:"long",year:"numeric"})}</strong><span>{filtered.length} employees</span></div>}
+    </>
   );
   const mainChart = (
     <Panel
@@ -1074,9 +1110,50 @@ export default function App() {
     </Panel>
   );
   const isRegister = page === "Overview" || page === "Attendance";
-  const title = page === "Overview" ? "Daily attendance" : page === "Attendance" ? "Attendance register" : page;
+  const title = page === "Overview" ? (dateKey(date) === dateKey(new Date()) ? "Today’s attendance" : "Daily attendance") : page === "Attendance" ? "Attendance register" : page;
+  const notificationMenu = (
+    <div className="notification-pop">
+                  <div className="flex justify-between gap-2">
+                    <b>Notifications</b>
+                    <button
+                      onClick={() => setAlerts(false)}
+                      aria-label="Close notifications"
+                    >
+                      <X size={17} />
+                    </button>
+                  </div>
+                  <button
+                    className="notice"
+                    onClick={() => {
+                      setAlerts(false);
+                      go("Leave & approvals");
+                    }}
+                  >
+                    <ClipboardCheck size={20} />
+                    <span>
+                      <b>{pending} pending leave requests</b>
+                      <small>Review demo approvals</small>
+                    </span>
+                    <ChevronRight size={14} />
+                  </button>
+                  <button
+                    className="notice"
+                    onClick={() => {
+                      setAlerts(false);
+                      go("Device sync");
+                    }}
+                  >
+                    <Fingerprint size={20} />
+                    <span>
+                      <b>Device integration</b>
+                      <small>Prototype — not connected</small>
+                    </span>
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
+  );
   return (
-    <div className={`app ${compact ? "compact" : ""}`}>
+    <div className={`app ${compact ? "compact" : ""} ${isRegister ? "register-layout" : ""}`}>
       <div
         className={"sidebar-overlay " + (navOpen ? "visible" : "")}
         onClick={() => setNavOpen(false)}
@@ -1139,6 +1216,11 @@ export default function App() {
           ))}
         </nav>
         <div className="sidebar-bottom">
+          {isRegister&&<div className="register-utilities">
+            <button type="button" title="Find an employee (Ctrl+K)" aria-label="Find an employee" onClick={()=>{setSearchTerm("");setSearchOpen(true);setAlerts(false)}}><Search size={18}/><span>Search</span></button>
+            <button type="button" title="Notifications" aria-label="Notifications" aria-expanded={alerts} onClick={()=>setAlerts(v=>!v)}><Bell size={18}/><span>Alerts</span>{pending>0&&<i/>}</button>
+          </div>}
+
           <button className="sync-card" onClick={() => go("Device sync")}>
             <span className={"sync-indicator " + (offline ? "offline" : "")}>
               <span />
@@ -1210,45 +1292,7 @@ export default function App() {
                 {pending > 0 && <i />}
               </IconBtn>
               {alerts && (
-                <div className="notification-pop">
-                  <div className="flex justify-between gap-2">
-                    <b>Notifications</b>
-                    <button
-                      onClick={() => setAlerts(false)}
-                      aria-label="Close notifications"
-                    >
-                      <X size={17} />
-                    </button>
-                  </div>
-                  <button
-                    className="notice"
-                    onClick={() => {
-                      setAlerts(false);
-                      go("Leave & approvals");
-                    }}
-                  >
-                    <ClipboardCheck size={20} />
-                    <span>
-                      <b>{pending} pending leave requests</b>
-                      <small>Review demo approvals</small>
-                    </span>
-                    <ChevronRight size={14} />
-                  </button>
-                  <button
-                    className="notice"
-                    onClick={() => {
-                      setAlerts(false);
-                      go("Device sync");
-                    }}
-                  >
-                    <Fingerprint size={20} />
-                    <span>
-                      <b>Device integration</b>
-                      <small>Prototype — not connected</small>
-                    </span>
-                    <ChevronRight size={14} />
-                  </button>
-                </div>
+                notificationMenu
               )}
             </div>
             <button
@@ -1265,6 +1309,7 @@ export default function App() {
             </button>
           </div>
         </header>
+        {isRegister&&alerts&&<div className="register-alerts">{notificationMenu}</div>}
         <main className="content" key={page}>
           <div className={"page-head "+(isRegister?"attendance-page-head":"")}>
             <div className="min-w-0">
@@ -1303,16 +1348,10 @@ export default function App() {
             <div className="attendance-desk animate-enter">
               {summaryCards}
               <section className="panel corporate-register">
-                <div className="register-head">
-                  <div className="register-title"><h2>{attendanceView==="Daily"?"Attendance records":"Monthly muster"}</h2><span>{attendanceView==="Daily"?filtered.length+" employees":date.toLocaleDateString("en-IN",{month:"long",year:"numeric"})}</span></div>
-                  <div className="register-switch" role="group" aria-label="Attendance view">
-                    {["Daily","Monthly muster"].map(v=><button key={v} aria-pressed={attendanceView===v} onClick={()=>{setAttendanceView(v);setStatus("All")}} className={attendanceView===v?"selected":""}>{v==="Daily"?<CalendarCheck size={15}/>:<CalendarRange size={15}/>} {v}</button>)}
-                  </div>
-                </div>
-                {filterBar}
+                {registerToolbar}
                 {attendanceView==="Daily"?<Table data={filtered}/>:<Muster rows={filtered} date={date} shifts={shifts} grace={grace} corrections={corrections} select={setSelected}/>}
               </section>
-              <div className="register-note"><span><Info size={14}/> Sample data · 24-hour punch times · OT is a candidate, not approved pay</span><button onClick={()=>go("Reports")}>Attendance analytics <ArrowRight size={14}/></button></div>
+              <div className="register-note"><span><Info size={14}/> Demo data · Biometric attendance preview · OT requires approval</span><button onClick={()=>go("Reports")}>Attendance analytics <ArrowRight size={14}/></button></div>
             </div>
           )}
           {page === "Employees" && (
@@ -1954,10 +1993,10 @@ export default function App() {
               </Panel>
             </div>
           )}
-          <footer className="footer">
+          {!isRegister&&<footer className="footer">
             <span>Kannan People · Workforce management</span>
             <span>UI prototype · Demonstration data only</span>
-          </footer>
+          </footer>}
         </main>
       </div>
       {selected && selectedRow && (
