@@ -45,13 +45,29 @@ try {
   });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("http://127.0.0.1:5173/#Overview");
+  await page.goto("http://127.0.0.1:5173/#Dashboard");
   await page.waitForSelector("h1");
   await page.waitForTimeout(400);
   await page.screenshot({
     path: "test-results/final-desktop.png",
     fullPage: false,
   });
+  const menu = {
+    "Dashboard":[],
+    "Attendance":["Attendance Summary","Attendance Muster","Penalty Management","Employee Attendance"],
+    "Employees":["Employee Master","Employee Profile","Employee Analytics"],
+    "Approval":["Attendance Approval","Leave Approval","Overtime Approval","Face Registration Approval","Time Correction Approval","Permission Approval"],
+    "Salary":["Prorated Salary","Calculate Salary","Projected Salary","Final Salary","Salary Paid History","Final Settlement"],
+    "Reports":["Master Report","Attendance Logs","SMS Logs"],
+    "Profile":[],"Company Profile":[],"Attendance Mark":[],"Settings":[]
+  };
+  assert.deepEqual(await page.locator(".nav-main").allTextContents(),Object.keys(menu),"Exact top-level navigation");
+  for(const [parent,children] of Object.entries(menu)){
+    if(!children.length)continue;
+    await page.getByRole("button",{name:parent,exact:true}).click();
+    assert.deepEqual(await page.locator(".nav-child").allTextContents(),children,"Exact "+parent+" submenu");
+    await page.getByRole("button",{name:parent,exact:true}).click();
+  }
   assert(
     (await page.locator(".attendance-card").first().innerText()).includes("328"),
     "328 workforce",
@@ -113,6 +129,7 @@ try {
   await page.getByRole("button", { name: "Download", exact: true }).click();
   assert((await download).suggestedFilename().startsWith("attendance-"));
   await page.getByRole("button", { name: "Employees", exact: true }).click();
+  await page.getByRole("button", {name:"Employee Master",exact:true}).click();
   await page.getByRole("button", { name: "Add employee", exact: true }).click();
   await page.getByPlaceholder("e.g. Asha Raman").fill("Demo Test Person");
   await page.getByPlaceholder("e.g. HR Executive").fill("Test Role");
@@ -125,7 +142,8 @@ try {
     (await page.getByText("Demo Test Person", { exact: true }).count()) === 1,
     "Persistence",
   );
-  await page.getByRole("button", { name: "Leave & approvals" }).first().click();
+  await page.getByRole("button", { name: "Approval", exact:true }).click();
+  await page.getByRole("button", {name:"Leave Approval",exact:true}).click();
   await page
     .getByRole("button", { name: "Approve", exact: true })
     .first()
@@ -134,24 +152,27 @@ try {
     (await page.getByText("Demo request approved").count()) === 1,
     "Leave action",
   );
-  await page.getByRole("button", { name: "Device sync", exact: true }).click();
+  await page.getByRole("button", { name: "Attendance Mark", exact: true }).click();
   await page.getByRole("button", { name: "Simulate offline" }).click();
   assert((await page.getByText("Queued sample events").count()) === 1);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByLabel("Grace minutes").selectOption("15");
   await page.getByRole("button", { name: "Dashboard", exact: true }).click();
-  const pages = [
-    "Overview",
-    "Attendance",
-    "Employees",
-    "Shifts & roster",
-    "Leave & approvals",
-    "Payroll",
-    "Reports",
-    "Companies",
-    "Device sync",
-    "Settings",
-  ];
+  await page.getByRole("button",{name:"Approval",exact:true}).click();
+  await page.getByRole("button",{name:"Overtime Approval",exact:true}).click();
+  await page.getByRole("button",{name:"Approve",exact:true}).first().click();
+  assert(await page.getByText("Demo request approved; no actual attendance or payroll change").count()===1);
+  await page.reload();
+  assert(await page.locator(".module-table .module-badge").filter({hasText:"Approved"}).count()>=1);
+  await page.getByRole("button",{name:"Salary",exact:true}).click();
+  await page.getByRole("button",{name:"Prorated Salary",exact:true}).click();
+  assert(await page.getByText("₹25,000",{exact:true}).count()===1);
+  await page.getByRole("button",{name:"Profile",exact:true}).click();
+  await page.getByLabel("Display name").fill("Demo Administrator");
+  await page.getByRole("button",{name:"Save profile",exact:true}).click();
+  await page.reload();
+  assert(await page.getByLabel("Display name").inputValue()==="Demo Administrator");
+  const pages=Object.entries(menu).flatMap(([parent,children])=>children.length?children:[parent]).concat("Shift Configuration");
   const issues = [];
   for (const width of [1920, 1440, 1280, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 960 });
@@ -165,11 +186,13 @@ try {
         heading: document.querySelector("h1")?.textContent,
       }));
       if (v.scroll > v.w + 1) issues.push({ width, tab, scroll: v.scroll });
+      if(tab!=="Dashboard"&&v.heading!==tab) issues.push({width,tab,heading:v.heading});
+      if(!await page.locator("main section, main .panel, main .attendance-desk").count()) issues.push({width,tab,empty:true});
     }
-    console.log("Checked all 10 screens at", width);
+    console.log("Checked all "+pages.length+" screens at", width);
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("http://127.0.0.1:5173/#Overview");
+  await page.goto("http://127.0.0.1:5173/#Dashboard");
   await page.waitForTimeout(350);
   await page.screenshot({
     path: "test-results/final-mobile.png",
@@ -182,6 +205,9 @@ try {
   await page.getByRole("button", { name: "Open menu" }).click();
   await page.getByRole("button", { name: "Attendance", exact: true }).click();
   await page.waitForTimeout(150);
+  await page.screenshot({path:"test-results/mobile-sidebar.png"});
+  await page.getByRole("button",{name:"Attendance Summary",exact:true}).click();
+  await page.waitForTimeout(150);
   await page.screenshot({ path: "test-results/final-mobile-attendance.png" });
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.waitForTimeout(250);
@@ -190,7 +216,7 @@ try {
   assert(issues.length === 0, "No horizontal viewport overflow");
   assert(errors.length === 0, "No runtime errors");
   console.log(
-    "PASS: company scope, status metric filter, muster, detail drawer, CSV, employee persistence, leave approval, offline mode, settings, 70 layout checks, demo correction",
+    "PASS: company scope, status metric filter, muster, detail drawer, CSV, employee persistence, leave approval, offline mode, settings, 196 layout checks, demo correction",
   );
 } finally {
   await browser.close();

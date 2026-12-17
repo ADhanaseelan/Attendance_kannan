@@ -92,30 +92,9 @@ import {
   shiftMinutes,
 } from "./data";
 
-const navGroups = [
-  {
-    label: "WORKSPACE",
-    items: [
-      ["Overview", LayoutDashboard],
-      ["Attendance", Fingerprint],
-      ["Employees", Users],
-      ["Shifts & roster", CalendarClock],
-      ["Leave & approvals", ClipboardCheck],
-    ],
-  },
-  {
-    label: "MANAGEMENT",
-    items: [
-      ["Payroll", WalletCards],
-      ["Reports", FileBarChart2],
-      ["Companies", Building2],
-      ["Device sync", MonitorSmartphone],
-    ],
-  },
-  { label: "PREFERENCES", items: [["Settings", Settings2]] },
-] as const;
-const pages = navGroups.flatMap((g) => g.items.map((x) => x[0]));
-type Page = (typeof pages)[number];
+import { menuItems, pages, parentFor, legacyPaths, registerPages, salaryPages, approvalPages, type Page } from "./navigation";
+import { ApprovalWorkspace, SalaryWorkspace, PenaltyWorkspace, AttendanceLogs, SmsLogs, AdminProfile } from "./ModulePanels";
+
 const colors: Record<Status, string> = {
   "On time": "#2b9b79",
   Late: "#d99324",
@@ -161,8 +140,10 @@ function useStored<T>(key: string, def: T) {
   return [v, setV] as const;
 }
 function currentPage(): Page {
-  const val = decodeURIComponent(location.hash.slice(1));
-  return pages.includes(val as Page) ? (val as Page) : "Overview";
+  try {
+    const val = decodeURIComponent(location.hash.slice(1));
+    return pages.includes(val as Page) ? val as Page : (Object.prototype.hasOwnProperty.call(legacyPaths,val) ? legacyPaths[val] : "Dashboard");
+  } catch { return "Dashboard"; }
 }
 function Avatar({
   person,
@@ -448,6 +429,7 @@ export default function App() {
   const [page, setPage] = useState<Page>(currentPage),
     [navOpen, setNavOpen] = useState(false),
     [compact, setCompact] = useStored("kp-compact", false);
+  const [expanded, setExpanded] = useState<string | null>(()=>parentFor(currentPage()));
   const [people, setPeople] = useStored("kp-v2-people", seedEmployees),
     [shifts, setShifts] = useStored("kp-v2-shifts", defaultShifts),
     [leaves, setLeaves] = useStored("kp-v2-leave", seedLeave),
@@ -462,7 +444,7 @@ export default function App() {
     [dept, setDept] = useState("All"),
     [filterOpen, setFilterOpen] = useState(false),
     [period, setPeriod] = useState("Week"),
-    [attendanceView, setAttendanceView] = useState("Daily"),
+    [attendanceView, setAttendanceView] = useState(currentPage()==="Attendance Muster"?"Monthly muster":"Daily"),
     [activityTab, setActivityTab] = useState("All"),
     [selected, setSelected] = useState<Employee | null>(null),
     [add, setAdd] = useState(false),
@@ -486,6 +468,8 @@ export default function App() {
   };
   const go = (p: Page) => {
     setPage(p);
+    setExpanded(parentFor(p));
+    setAttendanceView(p==="Attendance Muster"?"Monthly muster":"Daily");
     history.pushState(null, "", "#" + encodeURIComponent(p));
     setNavOpen(false);
     setFilterOpen(false);
@@ -498,7 +482,10 @@ export default function App() {
   };
   useEffect(() => {
     const handle = () => {
-      setPage(currentPage());
+      const next=currentPage();
+      setPage(next);
+      setExpanded(parentFor(next));
+      setAttendanceView(next==="Attendance Muster"?"Monthly muster":"Daily");
       setFilterOpen(false);
       setAlerts(false);
       setQuery("");
@@ -569,7 +556,7 @@ export default function App() {
     (l) => l.status === "Pending" && (company === -1 || company === l.company),
   ).length;
   const showAttendance = (s = "All") => {
-    go("Attendance");
+    go("Attendance Summary");
     setStatus(s);
   };
   // Hash routing supports direct links and browser history.
@@ -676,18 +663,20 @@ export default function App() {
     setAdd(false);
     notify("Employee added to local demo workspace");
   };
-  const pageDesc: Record<Page, string> = {
-    Overview: "Daily attendance register",
-    Attendance: "Manage daily biometric logs and monthly attendance registers.",
-    Employees: "Manage employee profiles across your group companies.",
-    "Shifts & roster":
-      "Configure working hours, rest periods and shift assignments.",
-    "Leave & approvals": "Review employee requests and manage approvals.",
-    Payroll: "Review attendance inputs before payroll processing.",
-    Reports: "Explore insights and export attendance records.",
-    Companies: "Manage the six companies in your group workspace.",
-    "Device sync": "Track biometric gateways and offline synchronization.",
-    Settings: "Configure attendance policies for this demo workspace.",
+  const pageDesc: Partial<Record<Page, string>> = {
+    "Employee Master": "Manage employee records across the group companies.",
+    "Employee Profile": "Select an employee to review their profile and attendance.",
+    "Employee Analytics": "Workforce attendance and department performance.",
+    "Shift Configuration": "Configure working hours, rest periods and shift assignments.",
+    "Leave Approval": "Review employee leave requests.",
+    "Master Report": "Explore insights and export attendance records.",
+    "Company Profile": "Manage the six companies in your group workspace.",
+    "Attendance Mark": "Biometric-only attendance and offline sync preview.",
+    "Settings": "Configure attendance policies for this demo workspace.",
+    "Profile": "View and update the local admin profile.",
+    "Penalty Management": "Review late arrivals and attendance exceptions.",
+    "Attendance Logs": "Review sample check-in and check-out events.",
+    "SMS Logs": "Review simulated notification records.",
   };
   const dateControl = (
     <div className="date-control">
@@ -727,7 +716,7 @@ export default function App() {
     {label:"Holiday", value:t.holiday, key:"Holiday", color:"#168da5"},
   ];
   const summaryCards = <div className="attendance-summary" aria-label="Attendance status filters">
-    {statusCards.map(card=><button key={card.key} className={"attendance-card "+(status===card.key?"chosen":"")} aria-pressed={status===card.key} onClick={()=>{setStatus(card.key);setAttendanceView("Daily")}}>
+    {statusCards.map(card=><button key={card.key} className={"attendance-card "+(status===card.key?"chosen":"")} aria-pressed={status===card.key} onClick={()=>{if(page==="Attendance Muster")go("Attendance Summary");setStatus(card.key);setAttendanceView("Daily")}}>
       <span className="attendance-card-label"><i style={{background:card.color}}/>{card.label}</span>
       <strong>{card.value.toLocaleString("en-IN")}</strong>
 
@@ -846,7 +835,7 @@ export default function App() {
           <Filter size={16}/> Filter {activeFilterCount>0 && <span className="filter-count">{activeFilterCount}</span>}
         </button>
         <div className="register-toolbar-end">
-          <Btn onClick={()=>{setAttendanceView(attendanceView==="Daily"?"Monthly muster":"Daily");setStatus("All");setFilterOpen(false)}}>
+          <Btn onClick={()=>{go(attendanceView==="Daily"?"Attendance Muster":"Attendance Summary")}}>
             {attendanceView==="Daily"?<><CalendarRange size={16}/> Monthly muster <ArrowRight size={15}/></>:<><CalendarCheck size={16}/> Daily <ArrowRight size={15}/></>}
           </Btn>
         </div>
@@ -1026,7 +1015,7 @@ export default function App() {
       title="Recent activity"
       sub="Sample biometric events"
       action={
-        <button className="text-link" onClick={() => go("Attendance")}>
+        <button className="text-link" onClick={() => go("Attendance Summary")}>
           View all <ArrowRight size={13} />
         </button>
       }
@@ -1069,7 +1058,7 @@ export default function App() {
       title="Department performance"
       sub="Attendance rate by department"
       action={
-        <button className="text-link" onClick={() => go("Reports")}>
+        <button className="text-link" onClick={() => go("Master Report")}>
           View report <ArrowRight size={13} />
         </button>
       }
@@ -1085,7 +1074,7 @@ export default function App() {
               key={d}
               className="dept-cell"
               onClick={() => {
-                go("Attendance");
+                go("Attendance Summary");
                 setDept(d);
               }}
             >
@@ -1109,8 +1098,8 @@ export default function App() {
       </div>
     </Panel>
   );
-  const isRegister = page === "Overview" || page === "Attendance";
-  const title = page === "Overview" ? (dateKey(date) === dateKey(new Date()) ? "Today’s attendance" : "Daily attendance") : page === "Attendance" ? "Attendance register" : page;
+  const isRegister = registerPages.includes(page);
+  const title = page === "Dashboard" ? (dateKey(date) === dateKey(new Date()) ? "Today’s attendance" : "Daily attendance") : page;
   const notificationMenu = (
     <div className="notification-pop">
                   <div className="flex justify-between gap-2">
@@ -1126,7 +1115,7 @@ export default function App() {
                     className="notice"
                     onClick={() => {
                       setAlerts(false);
-                      go("Leave & approvals");
+                      go("Leave Approval");
                     }}
                   >
                     <ClipboardCheck size={20} />
@@ -1140,7 +1129,7 @@ export default function App() {
                     className="notice"
                     onClick={() => {
                       setAlerts(false);
-                      go("Device sync");
+                      go("Attendance Mark");
                     }}
                   >
                     <Fingerprint size={20} />
@@ -1180,59 +1169,29 @@ export default function App() {
             <X size={20} />
           </button>
         </div>
-        <button
-          className="workspace"
-          onClick={() => go("Companies")}
-          title="Group companies"
-        >
-          <span className="workspace-icon">
-            <Building2 size={19} />
-          </span>
-          <span className="workspace-copy">
-            <b>Kannan Group</b>
-            <small>6 companies</small>
-          </span>
-          <ChevronsUpDown size={15} className="workspace-chevron" />
-        </button>
-        <nav className="nav" aria-label="Main navigation">
-          {navGroups.map((group) => (
-            <div className="nav-group" key={group.label}>
-              <p>{group.label}</p>
-              {group.items.map(([name, Icon]) => (
-                <button
-                  title={name}
-                  onClick={() => go(name)}
-                  key={name}
-                  className={page === name ? "active" : ""}
-                >
-                  <Icon size={19} strokeWidth={1.8} />
-                  <span>{name === "Overview" ? "Dashboard" : name}</span>
-                  {name === "Leave & approvals" && pending > 0 && (
-                    <i>{pending}</i>
-                  )}
-                </button>
-              ))}
-            </div>
-          ))}
+        <nav className="nav custom-nav" aria-label="Main navigation">
+          {menuItems.map(item=>{
+            const Icon=item.icon;
+            const active=item.children?item.children.includes(page):item.label===page||(item.label==="Settings"&&page==="Shift Configuration");
+            const open=expanded===item.label;
+            return <div className="nav-entry" key={item.label}>
+              <button type="button" className={"nav-main "+(active?"active":"")} title={item.label}
+                aria-expanded={item.children?open:undefined}
+                aria-current={!item.children&&active?"page":undefined}
+                onClick={()=>{
+                  if(item.children){if(compact)setCompact(false);setExpanded(compact?item.label:open?null:item.label);}
+                  else go(item.label as Page);
+                }}>
+                <Icon size={19} strokeWidth={1.8}/><span>{item.label}</span>
+                {item.children&&<ChevronDown size={15} className={"nav-chevron "+(open?"rotated":"")}/>}
+              </button>
+              {item.children&&open&&<div className="nav-children" aria-label={item.label+" submenu"}>
+                {item.children.map(child=><button key={child} type="button" aria-current={page===child?"page":undefined} className={"nav-child "+(page===child?"active":"")} onClick={()=>go(child)}>{child}</button>)}
+              </div>}
+            </div>;
+          })}
         </nav>
         <div className="sidebar-bottom">
-          {isRegister&&<div className="register-utilities">
-            <button type="button" title="Find an employee (Ctrl+K)" aria-label="Find an employee" onClick={()=>{setSearchTerm("");setSearchOpen(true);setAlerts(false)}}><Search size={18}/><span>Search</span></button>
-            <button type="button" title="Notifications" aria-label="Notifications" aria-expanded={alerts} onClick={()=>setAlerts(v=>!v)}><Bell size={18}/><span>Alerts</span>{pending>0&&<i/>}</button>
-          </div>}
-
-          <button className="sync-card" onClick={() => go("Device sync")}>
-            <span className={"sync-indicator " + (offline ? "offline" : "")}>
-              <span />
-            </span>
-            <span className="sync-copy">
-              <b>{offline ? "Offline demo mode" : "Gateway preview"}</b>
-              <small>
-                {offline ? "Events queued locally" : "eSSL LAN · simulated"}
-              </small>
-            </span>
-            <ChevronRight size={14} />
-          </button>
           <div className="side-profile">
             <span className="admin-avatar">SA</span>
             <span className="profile-copy">
@@ -1265,7 +1224,7 @@ export default function App() {
             <div className="breadcrumbs">
               <span>Workspace</span>
               <ChevronRight size={14} />
-              <b>{page === "Overview" ? "Dashboard" : page}</b>
+              <b>{page}</b>
             </div>
           </div>
           <div className="top-right">
@@ -1297,8 +1256,8 @@ export default function App() {
             </div>
             <button
               className="top-profile"
-              onClick={() => go("Settings")}
-              aria-label="Admin settings"
+              onClick={() => go("Profile")}
+              aria-label="Admin profile"
             >
               <span className="admin-avatar">SA</span>
               <span>
@@ -1314,10 +1273,10 @@ export default function App() {
           <div className={"page-head "+(isRegister?"attendance-page-head":"")}>
             <div className="min-w-0">
               <h1>{title}</h1>
-              <p>{isRegister ? new Intl.DateTimeFormat("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(date) : pageDesc[page]}</p>
+              <p>{isRegister ? new Intl.DateTimeFormat("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(date) : (pageDesc[page] ?? (salaryPages.includes(page)?"Salary workflow preview · demonstration data only":approvalPages.includes(page)?"Review simulated requests":"Demo workspace"))}</p>
             </div>
             <div className="page-actions">
-              <label className="select-wrap company-select">
+              {page!=="Profile"&&<label className="select-wrap company-select">
                 <Building2 size={17} />
                 <select
                   aria-label="Select company"
@@ -1332,16 +1291,15 @@ export default function App() {
                   ))}
                 </select>
                 <ChevronDown size={15} />
-              </label>
-              {(page === "Overview" ||
-                page === "Attendance" ||
-                page === "Reports" ||
-                page === "Payroll") &&
+              </label>}
+              {(isRegister ||
+                page === "Master Report" || page==="Employee Analytics" || page==="Attendance Logs" || page==="Penalty Management" || page==="SMS Logs" || approvalPages.includes(page) || salaryPages.includes(page)) &&
                 dateControl}
-              {page === "Employees" ? <Btn primary onClick={startAdd}><Plus size={16}/> Add employee</Btn> : isRegister ? <>
+              {page === "Employee Master" ? <Btn primary onClick={startAdd}><Plus size={16}/> Add employee</Btn> : isRegister ? <>
                 <Btn onClick={()=>attendanceView==="Monthly muster"?exportMuster():exportRows(filtered)}><Download size={16}/> Download</Btn>
                 <Btn primary onClick={()=>beginCorrection()}><ClipboardCheck size={16}/> Add correction</Btn>
-              </> : page === "Reports" ? <Btn primary onClick={()=>exportRows(filtered)}><Download size={16}/> Export</Btn> : null}
+                <div className="register-page-tools"><IconBtn label="Find an employee" onClick={()=>{setSearchTerm("");setSearchOpen(true);setAlerts(false)}}><Search size={17}/></IconBtn><IconBtn label="Notifications" onClick={()=>setAlerts(v=>!v)}><Bell size={17}/></IconBtn></div>
+              </> : page === "Master Report" ? <Btn primary onClick={()=>exportRows(filtered)}><Download size={16}/> Export</Btn> : null}
             </div>
           </div>
           {isRegister && (
@@ -1351,12 +1309,12 @@ export default function App() {
                 {registerToolbar}
                 {attendanceView==="Daily"?<Table data={filtered}/>:<Muster rows={filtered} date={date} shifts={shifts} grace={grace} corrections={corrections} select={setSelected}/>}
               </section>
-              <div className="register-note"><span><Info size={14}/> Demo data · Biometric attendance preview · OT requires approval</span><button onClick={()=>go("Reports")}>Attendance analytics <ArrowRight size={14}/></button></div>
+              <div className="register-note"><span><Info size={14}/> Demo data · Biometric attendance preview · OT requires approval</span><button onClick={()=>go("Master Report")}>Attendance analytics <ArrowRight size={14}/></button></div>
             </div>
           )}
-          {page === "Employees" && (
+          {(page === "Employee Master" || page==="Employee Profile") && (
             <Panel
-              title="Employee directory"
+              title={page==="Employee Profile"?"Employee profiles":"Employee directory"}
               sub={scoped.length + " employees in selected workspace"}
               action={
                 <Btn
@@ -1432,7 +1390,7 @@ export default function App() {
               </div>
             </Panel>
           )}
-          {page === "Shifts & roster" && (
+          {page === "Shift Configuration" && (
             <div className="space-y-5">
               <div className="section-banner">
                 <div className="banner-icon">
@@ -1509,7 +1467,7 @@ export default function App() {
               </Panel>
             </div>
           )}
-          {page === "Leave & approvals" && (
+          {page === "Leave Approval" && (
             <div className="space-y-5">
               <div className="summary-grid">
                 {["Pending", "Approved", "Rejected"].map((s, i) => (
@@ -1625,85 +1583,13 @@ export default function App() {
               </Panel>
             </div>
           )}
-          {page === "Payroll" && (
-            <div className="space-y-5">
-              <div className="section-banner">
-                <div className="banner-icon">
-                  <WalletCards size={25} />
-                </div>
-                <div>
-                  <h2>
-                    {date.toLocaleDateString("en-IN", {
-                      month: "long",
-                      year: "numeric",
-                    })}{" "}
-                    payroll preparation
-                  </h2>
-                  <p>
-                    Attendance inputs only. Real payable days, salary and
-                    statutory deductions are not calculated.
-                  </p>
-                </div>
-                <Badge status="Draft" />
-              </div>
-              <div className="summary-grid">
-                {[
-                  [t.total, "Employees in scope"],
-                  [
-                    Math.round(rows.reduce((s, r) => s + r.minutes, 0) / 60),
-                    "Working hours today",
-                  ],
-                  [
-                    Math.round(rows.reduce((s, r) => s + r.ot, 0) / 60),
-                    "Potential extra hours",
-                  ],
-                ].map(([v, l]) => (
-                  <div key={l} className="panel summary">
-                    <span className="metric-icon indigo">
-                      <WalletCards size={20} />
-                    </span>
-                    <div>
-                      <p>{l}</p>
-                      <strong>{v}</strong>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <Panel
-                title="Payroll input checklist"
-                sub="Review attendance before any payroll calculation"
-              >
-                <div className="pay-steps">
-                  {[
-                    "Review daily attendance",
-                    "Resolve late / missing punches",
-                    "Approve eligible overtime",
-                    "Finalize payroll with backend",
-                  ].map((s, i) => (
-                    <div key={s} className="pay-step">
-                      <span>{i + 1}</span>
-                      <div>
-                        <b>{s}</b>
-                        <p>
-                          {i === 0
-                            ? "View demo attendance register"
-                            : "Requires company policy and backend integration"}
-                        </p>
-                      </div>
-                      {i === 0 ? (
-                        <Btn onClick={() => go("Attendance")}>
-                          Review <ArrowRight size={14} />
-                        </Btn>
-                      ) : (
-                        <span className="subtle-tag">Planned</span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </Panel>
-            </div>
-          )}
-          {page === "Reports" && (
+          {salaryPages.includes(page)&&<SalaryWorkspace key={page} stage={page} rows={rows} date={date} notify={notify}/>}
+          {approvalPages.includes(page)&&<ApprovalWorkspace key={page} category={page} people={scoped} rows={rows} date={date} corrections={corrections} notify={notify}/>}
+          {page==="Penalty Management"&&<PenaltyWorkspace rows={rows} date={date} notify={notify} select={setSelected}/>}
+          {page==="Attendance Logs"&&<AttendanceLogs rows={rows} date={date} notify={notify}/>}
+          {page==="SMS Logs"&&<SmsLogs people={scoped} date={date} notify={notify}/>}
+          {page==="Profile"&&<AdminProfile notify={notify}/>}
+          {(page === "Master Report" || page==="Employee Analytics") && (
             <div className="space-y-5">
               <div className="dashboard-split">
                 {mainChart}
@@ -1786,7 +1672,7 @@ export default function App() {
               </Panel>
             </div>
           )}
-          {page === "Companies" && (
+          {page === "Company Profile" && (
             <div className="simple-grid">
               {companies.map((c, i) => {
                 const n = people.filter((p) => p.company === i).length;
@@ -1815,7 +1701,7 @@ export default function App() {
                     <Btn
                       onClick={() => {
                         setCompany(i);
-                        go("Employees");
+                        go("Employee Master");
                       }}
                     >
                       View workforce <ArrowRight size={15} />
@@ -1825,7 +1711,7 @@ export default function App() {
               })}
             </div>
           )}
-          {page === "Device sync" && (
+          {page === "Attendance Mark" && (
             <div className="space-y-5">
               <div className="section-banner">
                 <div className="banner-icon">
@@ -1876,6 +1762,7 @@ export default function App() {
               <Panel
                 title="Gateway inventory"
                 sub="LAN device integration planned"
+                action={<Btn onClick={()=>go("Attendance Logs")}>View logs <ArrowRight size={14}/></Btn>}
               >
                 <div className="leave-list">
                   {companies
@@ -1905,6 +1792,7 @@ export default function App() {
                 title="Attendance policy"
                 sub="Changes are stored in this browser only"
               >
+                <div className="settings-row"><div><b>Shift configuration</b><p>Fixed, rotating, night and flexible shift policies</p></div><Btn onClick={()=>go("Shift Configuration")}>Manage shifts <ArrowRight size={14}/></Btn></div>
                 <div className="settings-row">
                   <div>
                     <b>Late arrival grace period</b>
@@ -1974,6 +1862,8 @@ export default function App() {
                         setGrace(10);
                         setOffline(false);
                         setCorrections([]);
+                        localStorage.removeItem("kp-v4-demo-approval-decisions");
+                        localStorage.removeItem("kp-v4-profile");
                         notify("Demo data reset");
                       }
                     }}

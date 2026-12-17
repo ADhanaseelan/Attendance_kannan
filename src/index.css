@@ -3193,3 +3193,84 @@ button:active:not(:disabled) {
   .register-filter-fields .select-wrap select { width: 100%; }
   .filter-done { margin-left: auto; }
 }
+
+/* v4: exact requested accordion navigation, with no additional menu entries. */
+.custom-nav { padding: 0 0 14px; }
+.custom-nav .nav-entry { margin: 2px 0; min-width: 0; }
+.custom-nav .nav-main {
+  width: 100%; height: 42px; display: flex; align-items: center; gap: 11px; padding: 0 10px;
+  border-radius: 7px; color: #586477; font-size: 13px; text-align: left; font-weight: 500;
+  transition: background .16s,color .16s;
+}
+.custom-nav .nav-main:hover,.custom-nav .nav-child:hover { background: #f2f5fa; color: #205bc5; }
+.custom-nav .nav-main.active { background: #eaf1ff; color: #205bc5; font-weight: 650; }
+.custom-nav .nav-main span { flex: 1; min-width: 0; }
+.custom-nav .nav-main svg { flex-shrink: 0; }
+.custom-nav .nav-chevron { color: #8491a3; transition: transform .2s; }
+.custom-nav .nav-chevron.rotated { transform: rotate(180deg); color: #205bc5; }
+.custom-nav .nav-children { margin: 4px 0 7px 20px; border-left: 1px solid #e2e8f1; padding: 0 0 0 10px; display: flex; flex-direction: column; gap: 2px; }
+.custom-nav .nav-child { width: 100%; padding: 9px 7px; color: #617086; font-size: 11.5px; line-height: 1.4; text-align: left; border-radius: 6px; min-height: 34px; white-space: normal; }
+.custom-nav .nav-child.active { background: #e9f1fe; color: #205bc5; font-weight: 650; }
+.custom-nav button:focus-visible { outline: 2px solid #2463d7; outline-offset: -1px; }
+.sidebar-bottom .side-profile { margin-top: 0; }
+.register-page-tools { display: none; gap: 4px; }
+.register-page-tools .icon-btn { border: 1px solid #dfe4eb; background: white; border-radius: 7px; width: 35px; height: 40px; }
+.module-listing .panel-head { flex-wrap: wrap; align-items: center; gap: 12px; }
+.module-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; padding: 12px 18px; border-top: 1px solid #edf0f4; }
+.module-toolbar .search-field { min-width: 125px; }
+.module-table-scroll { width: 100%; overflow-x:auto; }
+.module-table { min-width: 700px; width: 100%; }
+.module-table th,.module-table td { padding: 13px 16px; font-size: 12px; text-align: left; vertical-align: middle; }
+.module-table td { white-space: normal; }
+.module-table th { white-space: nowrap; }
+.module-person { display:flex; flex-direction:column; min-width:130px; gap:3px; }
+.module-person strong { font-size: 12px; color:#253247; }
+.module-person small { font-size: 11px; color:#77859a; }
+.module-badge { display:inline-flex; align-items:center; max-width:180px; padding:5px 8px; border-radius:6px; font-size:11px; font-weight:600; background:#eef2f7; color:#596b82; white-space:normal; }
+.module-badge.success { background:#e7f5ed;color:#197747; }
+.module-badge.danger { background:#fceceb;color:#bd373a; }
+.module-badge.warning { background:#fff5e3;color:#a66b20; }
+.module-action { display:flex; flex-wrap:wrap; gap:6px; }
+.module-action .btn { min-height:32px; padding:7px 8px; }
+.module-empty { min-height:180px; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px; gap:8px; text-align:center; color:#7a879a; font-size:12px; }
+.module-empty b { color:#253247; font-size:14px; }
+.module-note { display:flex; align-items:center; gap:8px; padding:12px 14px; border:1px solid #e2e8f1; background:#f7f9fd; border-radius:8px; color:#65748c; font-size:12px; line-height:1.5; }
+.module-note svg { flex-shrink:0; }
+.module-input-grid { padding:0 18px 18px; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; align-items:end; }
+.module-input-grid label { display:flex; flex-direction:column; gap:7px; font-size:12px; color:#56657b; font-weight:550; min-width:0; }
+.module-input-grid input { border:1px solid #dfe4eb; border-radius:7px; padding:10px; min-width:0; width:100%; font-size:13px; color:#24364c; }
+.module-calc-result { padding:9px 10px; border-radius:7px; border:1px solid #dce7fa; background:#f3f7fe; font-size:11px; color:#5c7196; }
+.module-calc-result strong { display:block; font-size:18px; color:#205bc5; }
+.module-summary-text { font-size:14px!important; line-height:1.3; }
+.module-profile { max-width:680px; }
+.module-profile .form-grid { padding:0 18px 18px; }
+@media (min-width:901px) {
+  .register-layout .register-page-tools { display:flex; }
+  .register-layout .register-alerts .notification-pop { position:fixed; left:auto; right:28px; top:78px; bottom:auto; }
+  .compact .custom-nav .nav-main { justify-content:center; padding:0; }
+  .compact .custom-nav .nav-main span,.compact .custom-nav .nav-chevron,.compact .custom-nav .nav-children { display:none; }
+}
+@media (min-width:1600px) {
+  .custom-nav .nav-main { font-size:14px; height:44px; }
+  .custom-nav .nav-child { font-size:12.5px; }
+}
+@media (max-width:700px) {
+  .module-toolbar { padding:10px 12px; }
+  .module-toolbar .search-field { flex:1 1 100%; max-width:none; }
+  .module-input-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:0 12px 12px; }
+  .module-listing .table-foot { padding:12px; }
+}
+@media(max-width:700px) {
+  .module-table { min-width:0; display:block; padding:0 10px 10px; }
+  .module-table thead { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+  .module-table tbody { display:flex; flex-direction:column; gap:9px; }
+  .module-table tbody tr { display:block; border:1px solid #e2e7ef; border-radius:8px; padding:7px 10px; background:#fff; }
+  .module-table td { display:grid; grid-template-columns:minmax(88px,.65fr) minmax(0,1.35fr); gap:8px; align-items:center; padding:7px 0; border:0; font-size:12px; text-align:left; }
+  .module-table td+td { border-top:1px solid #edf0f4; }
+  .module-table td::before { content:attr(data-label); font-size:10.5px; font-weight:550; color:#77859a; line-height:1.3; }
+  .module-cell-value { min-width:0; overflow-wrap:anywhere; }
+  .module-person { min-width:0; }
+  .module-action { gap:5px; }
+  .module-action .btn { flex:1 1 auto; font-size:10px; }
+  .module-badge { max-width:100%; }
+}

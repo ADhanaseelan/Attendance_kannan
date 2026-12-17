@@ -1,4 +1,4 @@
-# Kannan People — Workforce Management (UI v3.1)
+# Kannan People — Workforce Management (UI v4)
 
 A redesigned enterprise HRMS frontend for the Kannan group. The supplied sample informs the attendance-first workflow. This original Kannan interface uses a restrained white-and-blue corporate palette, Inter typography, compact status cards and responsive attendance tables/mobile cards.
 
@@ -31,7 +31,7 @@ Use a free port 5173. Screenshots from the suite are written to `test-results/` 
 
 ## Working frontend interactions
 
-- Ten separate navigable pages with browser history and direct hash links.
+- 27 requested navigable screens and one internal shift configuration screen with browser history and direct hash links.
 - Six-company selector, date control, and 328 generated fictional staff profiles.
 - Daily attendance-first landing page with seven clickable status counts, 24-hour punch times, break duration, work hours, sub-status, potential overtime and employee logs. Charts and summaries are available separately in Reports. The streamlined desktop register combines search, expandable status/department filters, and monthly muster into one toolbar; notifications and global search remain available in the sidebar. Mobile layouts retain a compact app bar and card-based records.
 - Daily attendance search, company/status/department filtering, pagination, export, employee details and monthly muster.
@@ -49,4 +49,25 @@ Six group companies, 100–500 employees, eSSL LAN biometric only, offline atten
 
 **UI-only prototype; all personnel names, staff counts and punch data are generated samples.** Company names beyond previously identified businesses are illustrative. The device status is simulated; there is no physical biometric integration, actual SMS OTP, cloud storage, multi-tenant backend authorization, audit trail or real payroll processing. Local data is not an authoritative attendance register. Department break settings, Sunday week-offs and example holiday rules are illustrative; they are not confirmed company policies. Overtime is an illustrative candidate, not approved or payable overtime. Penalties are not calculated. Rules require HR sign-off before payroll or live deployment.
 
-V3.1 uses React/TypeScript, Tailwind CSS, Recharts, Lucide icons, local Inter fonts and Vite. The local demo is intentionally backend-free.
+V4 uses React/TypeScript, Tailwind CSS, Recharts, Lucide icons, local Inter fonts and Vite. The local demo is intentionally backend-free.
+
+## Exact sidebar navigation (v4)
+
+Dashboard; Attendance (Attendance Summary, Attendance Muster, Penalty Management, Employee Attendance); Employees (Employee Master, Employee Profile, Employee Analytics); Approval (Attendance Approval, Leave Approval, Overtime Approval, Face Registration Approval, Time Correction Approval, Permission Approval); Salary (Prorated Salary, Calculate Salary, Projected Salary, Final Salary, Salary Paid History, Final Settlement); Reports (Master Report, Attendance Logs, SMS Logs); Profile; Company Profile; Attendance Mark; Settings.
+
+Only these menu entries are displayed. Settings contains a separate shift configuration action. Attendance Mark uses the existing biometric gateway simulation; it does not mark real attendance. Salary views are UI previews, with no live pay calculation, statutory deductions, payment or settlement. The prorated calculator is an isolated illustrative arithmetic example, not company payroll policy. Approval decisions, employee corrections and profiles are local demo state. Face registration shows request metadata only and SMS logs are unsent sample notifications.
+
+### Windows project location
+
+Open CMD and, if the desired project folder does not exist yet, run:
+
+```cmd
+mkdir "E:\Nithiinnovation_projects"
+cd /d "E:\Nithiinnovation_projects"
+git clone https://github.com/ADhanaseelan/Attendance_kannan.git Attendance_kannan
+cd Attendance_kannan
+npm ci
+npm run dev -- --port 5174 --strictPort
+```
+
+Use http://localhost:5174. For an existing clean clone, use `git pull --ff-only origin main` rather than cloning over or deleting it.
