@@ -1,0 +1,167 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+const cwd = fileURLToPath(new URL("..", import.meta.url));
+const base = "http://127.0.0.1:5173";
+const server = spawn(
+  process.execPath,
+  [
+    "node_modules/vite/bin/vite.js",
+    "preview",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "5173",
+    "--strictPort",
+  ],
+  { cwd, stdio: "ignore" },
+);
+mkdirSync(new URL("../test-results/", import.meta.url), { recursive: true });
+for (let i = 0; i < 40; i++) {
+  try {
+    if ((await fetch(base)).ok) break;
+  } catch {}
+  await new Promise((r) => setTimeout(r, 250));
+}
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
+  args: process.env.CHROMIUM_EXECUTABLE
+    ? [
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+        "--single-process",
+        "--disable-gpu",
+      ]
+    : [],
+});
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 960 },
+    deviceScaleFactor: 1,
+    acceptDownloads: true,
+  });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("http://127.0.0.1:5173/#Overview");
+  await page.waitForSelector("h1");
+  await page.waitForTimeout(400);
+  await page.screenshot({
+    path: "test-results/final-desktop.png",
+    fullPage: false,
+  });
+  assert(
+    (await page.locator(".metric").first().innerText()).includes("328"),
+    "328 workforce",
+  );
+  await page.getByLabel("Select company").selectOption("1");
+  assert(
+    (await page.locator(".metric").first().innerText()).includes("48"),
+    "Company scope",
+  );
+  await page.getByLabel("Select company").selectOption("-1");
+  await page.getByRole("button", { name: /Late arrivals/ }).click();
+  assert(
+    (await page.getByLabel("Filter status").inputValue()) === "Late",
+    "Metric navigation status",
+  );
+  assert((await page.locator(".data-table .status").count()) > 0);
+  for (const s of await page.locator(".data-table .status").allTextContents())
+    assert(s.trim() === "Late");
+  await page.getByLabel("Filter status").selectOption("All");
+  await page
+    .getByRole("button", { name: "Monthly muster", exact: true })
+    .click();
+  assert(
+    (await page.locator(".muster thead th").count()) === 32,
+    "December muster",
+  );
+  await page.getByRole("button", { name: "Daily", exact: true }).click();
+  await page.locator(".employee-link").first().click();
+  await page.getByRole("dialog", { name: "Employee details" }).waitFor();
+  await page.getByRole("button", { name: "Close employee details" }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  assert((await download).suggestedFilename().startsWith("attendance-"));
+  await page.getByRole("button", { name: "Employees", exact: true }).click();
+  await page.getByRole("button", { name: "Add employee", exact: true }).click();
+  await page.getByPlaceholder("e.g. Asha Raman").fill("Demo Test Person");
+  await page.getByPlaceholder("e.g. HR Executive").fill("Test Role");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Add employee", exact: true })
+    .click();
+  await page.reload();
+  assert(
+    (await page.getByText("Demo Test Person", { exact: true }).count()) === 1,
+    "Persistence",
+  );
+  await page.getByRole("button", { name: "Leave & approvals" }).first().click();
+  await page
+    .getByRole("button", { name: "Approve", exact: true })
+    .first()
+    .click();
+  assert(
+    (await page.getByText("Demo request approved").count()) === 1,
+    "Leave action",
+  );
+  await page.getByRole("button", { name: "Device sync", exact: true }).click();
+  await page.getByRole("button", { name: "Simulate offline" }).click();
+  assert((await page.getByText("Queued sample events").count()) === 1);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByLabel("Grace minutes").selectOption("15");
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  const pages = [
+    "Overview",
+    "Attendance",
+    "Employees",
+    "Shifts & roster",
+    "Leave & approvals",
+    "Payroll",
+    "Reports",
+    "Companies",
+    "Device sync",
+    "Settings",
+  ];
+  const issues = [];
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 960 });
+    for (const tab of pages) {
+      await page.goto("http://127.0.0.1:5173/#" + encodeURIComponent(tab));
+      await page.waitForSelector("h1");
+      await page.waitForTimeout(80);
+      const v = await page.evaluate(() => ({
+        w: innerWidth,
+        scroll: document.documentElement.scrollWidth,
+        heading: document.querySelector("h1")?.textContent,
+      }));
+      if (v.scroll > v.w + 1) issues.push({ width, tab, scroll: v.scroll });
+    }
+    console.log("Checked all 10 screens at", width);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("http://127.0.0.1:5173/#Overview");
+  await page.waitForTimeout(350);
+  await page.screenshot({
+    path: "test-results/final-mobile.png",
+    fullPage: false,
+  });
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("button", { name: "Attendance", exact: true }).click();
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: "test-results/final-mobile-attendance.png" });
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: "test-results/final-attendance.png" });
+  console.log("Overflow issues:", issues, "Browser errors:", errors);
+  assert(issues.length === 0, "No horizontal viewport overflow");
+  assert(errors.length === 0, "No runtime errors");
+  console.log(
+    "PASS: company scope, status metric filter, muster, detail drawer, CSV, employee persistence, leave approval, offline mode, settings, 50 layout checks",
+  );
+} finally {
+  await browser.close();
+  server.kill();
+}

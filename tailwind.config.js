@@ -1,1 +1,23 @@
-export default {content:['./index.html','./src/**/*.{js,ts,jsx,tsx}'],theme:{extend:{fontFamily:{sans:['DM Sans','sans-serif'],display:['Manrope','sans-serif']},colors:{ink:'#26373d',navy:'#29464b',accent:'#dbb978',canvas:'#f7f8f6'},boxShadow:{soft:'0 12px 35px rgba(27,49,60,.055)',card:'0 2px 16px rgba(30,45,60,.035)'},keyframes:{floatIn:{from:{opacity:0,transform:'translateY(12px)'},to:{opacity:1,transform:'translateY(0)'}}},animation:{floatIn:'floatIn .5s ease-out both'}}},plugins:[]};
+export default {
+  content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
+  theme: {
+    extend: {
+      fontFamily: { sans: ["Inter", "Arial", "sans-serif"] },
+      colors: {
+        navy: "#141e32",
+        canvas: "#f4f6fa",
+        primary: "#4258d6",
+        ink: "#19243a",
+      },
+      boxShadow: { panel: "0 1px 2px #19243a08,0 5px 20px #19243a04" },
+      keyframes: {
+        enter: {
+          from: { opacity: 0, transform: "translateY(7px)" },
+          to: { opacity: 1, transform: "translateY(0)" },
+        },
+      },
+      animation: { enter: "enter .3s ease both" },
+    },
+  },
+  plugins: [],
+};
